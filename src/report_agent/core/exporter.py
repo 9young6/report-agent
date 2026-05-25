@@ -1,14 +1,25 @@
-"""Markdown to DOCX exporter."""
+"""Markdown to DOCX exporter with CJK font support."""
 from __future__ import annotations
 
 import re
 from typing import Optional
 
 from docx import Document
+from docx.oxml.ns import qn
+from docx.shared import Pt
+
+
+def _set_run_font(run, font_name: str = "SimSun") -> None:
+    """Set font for a run, including CJK fallback."""
+    run.font.name = font_name
+    run._element.rPr.rFonts.set(qn("w:eastAsia"), font_name)
 
 
 class MarkdownExporter:
     """Convert Markdown text to a DOCX document."""
+
+    def __init__(self, font_name: str = "SimSun") -> None:
+        self.font_name = font_name
 
     def export(
         self,
@@ -16,10 +27,11 @@ class MarkdownExporter:
         output_path: str,
         title: Optional[str] = None,
     ) -> None:
-        """Render Markdown into a DOCX file."""
         doc = Document()
         if title:
-            doc.add_heading(title, level=0)
+            heading = doc.add_heading(title, level=0)
+            for run in heading.runs:
+                _set_run_font(run, self.font_name)
 
         lines = markdown_text.splitlines()
         i = 0
@@ -35,7 +47,9 @@ class MarkdownExporter:
             if stripped.startswith("#"):
                 level = len(stripped) - len(stripped.lstrip("#"))
                 text = stripped.lstrip("#").strip()
-                doc.add_heading(text, level=min(level, 6))
+                p = doc.add_heading(text, level=min(level, 6))
+                for run in p.runs:
+                    _set_run_font(run, self.font_name)
                 i += 1
                 continue
 
@@ -47,14 +61,18 @@ class MarkdownExporter:
             # Bullet lists
             if stripped.startswith(("- ", "* ")):
                 text = stripped[2:]
-                doc.add_paragraph(text, style="List Bullet")
+                p = doc.add_paragraph(text, style="List Bullet")
+                for run in p.runs:
+                    _set_run_font(run, self.font_name)
                 i += 1
                 continue
 
             # Numbered lists
             match = re.match(r"^(\d+)\.\s+(.*)", stripped)
             if match:
-                doc.add_paragraph(match.group(2), style="List Number")
+                p = doc.add_paragraph(match.group(2), style="List Number")
+                for run in p.runs:
+                    _set_run_font(run, self.font_name)
                 i += 1
                 continue
 
@@ -66,17 +84,14 @@ class MarkdownExporter:
         doc.save(output_path)
 
     def _process_table(self, doc: Document, lines: list[str], start: int) -> int:
-        """Parse a Markdown table and add it to the document."""
         rows: list[list[str]] = []
         i = start
         while i < len(lines) and "|" in lines[i]:
             cells = [c.strip() for c in lines[i].split("|")]
-            # Remove empty leading/trailing cells from leading/trailing pipes
             if cells and not cells[0]:
                 cells = cells[1:]
             if cells and not cells[-1]:
                 cells = cells[:-1]
-            # Skip separator rows
             if cells and not all(set(c) <= {"-", ":", "|"} for c in cells):
                 rows.append(cells)
             i += 1
@@ -89,11 +104,12 @@ class MarkdownExporter:
                 for c_idx in range(num_cols):
                     cell = table.cell(r_idx, c_idx)
                     cell.text = row_cells[c_idx] if c_idx < len(row_cells) else ""
+                    for paragraph in cell.paragraphs:
+                        for run in paragraph.runs:
+                            _set_run_font(run, self.font_name)
         return i
 
     def _add_formatted_text(self, paragraph, text: str) -> None:
-        """Add text to a paragraph with basic inline formatting."""
-        # Split by **bold** and *italic* markers
         parts = re.split(r"(\*\*.*?\*\*|\*.*?\*)", text)
         for part in parts:
             run = paragraph.add_run()
@@ -105,3 +121,4 @@ class MarkdownExporter:
                 run.italic = True
             else:
                 run.text = part
+            _set_run_font(run, self.font_name)

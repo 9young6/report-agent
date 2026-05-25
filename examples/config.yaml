@@ -1,0 +1,32 @@
+# 报告生成配置
+# mock_mode: true  # 无外部服务时取消注释，用假数据跑通全流程
+# dry_run: true    # 真实连接外部服务，但不写 DOCX，只打印每步结果
+
+ragflow_endpoint: http://localhost:9380
+ragflow_api_key: ""
+ragflow_api_path: /api/retrieval
+
+llm_endpoint: http://localhost:8000/v1
+llm_model: qwen-72b
+
+fillings:
+  营收情况:
+    type: rag
+    query: 近三年营收情况
+    dataset_id: financial_reports
+    top_k: 3
+    post_process:
+      system_prompt: "根据以下检索结果，用正式、简洁的报告语言总结营收情况"
+
+  增长率:
+    type: calc
+    source: examples/data/finance.csv
+    source_type: csv
+    expression: "(df[df['year']==2023]['revenue'].values[0] / df[df['year']==2022]['revenue'].values[0] - 1) * 100"
+    post_process:
+      system_prompt: "以下计算结果是否逻辑自洽？请简要说明"
+
+  总结:
+    type: llm
+    prompt: "根据营收{{营收情况}}和增长率{{增长率}}%，撰写一段正式的管理层评述（100字左右）"
+    system_prompt: "你是一位资深的财务分析师，擅长撰写正式的管理层评述"

@@ -1,3 +1,4 @@
+"""Async OpenAI-compatible LLM client."""
 from __future__ import annotations
 
 from typing import Optional
@@ -6,17 +7,21 @@ import httpx
 
 
 class LLMClient:
+    """Minimal async client for OpenAI-compatible APIs (vLLM, llama.cpp, etc.)."""
+
     def __init__(
         self,
         base_url: str,
         api_key: str = "sk-no-key",
         model: Optional[str] = None,
         timeout: float = 120.0,
+        mock_mode: bool = False,
     ) -> None:
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key
         self.model = model
         self.timeout = timeout
+        self.mock_mode = mock_mode
         self._client: Optional[httpx.AsyncClient] = None
 
     def _get_client(self) -> httpx.AsyncClient:
@@ -39,8 +44,12 @@ class LLMClient:
         max_tokens: int = 2048,
         **kwargs,
     ) -> str:
-        messages = []
-        if system is not None:
+        """Send a chat completion request."""
+        if self.mock_mode:
+            return f"[MOCK] {prompt[:60]}..."
+
+        messages: list[dict[str, str]] = []
+        if system:
             messages.append({"role": "system", "content": system})
         messages.append({"role": "user", "content": prompt})
 
@@ -51,7 +60,6 @@ class LLMClient:
             "max_tokens": max_tokens,
             **kwargs,
         }
-        # Filter out None values
         payload = {k: v for k, v in payload.items() if v is not None}
 
         client = self._get_client()
@@ -68,5 +76,5 @@ class LLMClient:
     async def __aenter__(self) -> LLMClient:
         return self
 
-    async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
+    async def __aexit__(self, *args) -> None:
         await self.close()
