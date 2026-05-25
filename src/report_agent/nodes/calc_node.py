@@ -7,6 +7,7 @@ from typing import Any
 import pandas as pd
 from sqlalchemy import create_engine
 
+from report_agent.core.calc import safe_eval
 from report_agent.core.registry import register_node
 from report_agent.nodes.base import BaseNode
 
@@ -61,5 +62,5 @@ class CalcNode(BaseNode):
             else:
                 local_ns[node_id] = output
 
-        result = eval(expression, {"__builtins__": {}}, local_ns)
+        result = safe_eval(expression, local_ns)
         return {"result": result}
