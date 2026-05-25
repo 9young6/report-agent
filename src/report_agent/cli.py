@@ -9,6 +9,9 @@ import click
 import yaml
 from rich import print as rprint
 
+# Trigger node registration on import
+import report_agent.nodes  # noqa: F401
+
 from report_agent.core.config import WorkflowConfig
 from report_agent.core.exporter import MarkdownExporter
 from report_agent.core.parser import TemplateParser
