@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Any, Type
+from typing import TYPE_CHECKING, Any, Type
 
-from report_agent.nodes.base import BaseNode
+if TYPE_CHECKING:
+    from report_agent.nodes.base import BaseNode
 
 
 class NodeRegistry:
