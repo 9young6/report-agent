@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from report_agent.core.parser import Placeholder, TemplateParser
+from report_agent.core.parser import TemplateParser
 
 
 def test_parse_simple_placeholders() -> None:
@@ -82,3 +82,41 @@ def test_render_multiple_placeholders() -> None:
     }
     rendered = parser.render(results)
     assert rendered == "Apple and Banana"
+
+
+def test_parse_context_before_and_after() -> None:
+    """Placeholder should capture surrounding context lines."""
+    text = (
+        "## 第一章\n\n"
+        "这是前文内容。\n\n"
+        "{% my_placeholder %}\n\n"
+        "这是后文内容。\n\n"
+        "## 第二章"
+    )
+    parser = TemplateParser(text)
+    placeholders = parser.parse(context_lines=4)
+    assert len(placeholders) == 1
+    ph = placeholders[0]
+    assert ph.node_id == "my_placeholder"
+    assert "第一章" in ph.context_before
+    assert "这是前文内容" in ph.context_before
+    assert "这是后文内容" in ph.context_after
+    assert "第二章" in ph.context_after
+
+
+def test_parse_context_at_start_of_file() -> None:
+    """Placeholder near the start should have empty context_before."""
+    text = "{% first %}\n\n## Next"
+    parser = TemplateParser(text)
+    placeholders = parser.parse(context_lines=2)
+    assert placeholders[0].context_before == ""
+    assert "## Next" in placeholders[0].context_after
+
+
+def test_parse_context_at_end_of_file() -> None:
+    """Placeholder near the end should have empty context_after."""
+    text = "## Section\n\n{% last %}"
+    parser = TemplateParser(text)
+    placeholders = parser.parse(context_lines=2)
+    assert "## Section" in placeholders[0].context_before
+    assert placeholders[0].context_after == ""

@@ -63,3 +63,63 @@ def test_export_with_title(tmp_path):
 
     doc = Document(str(output))
     assert doc.paragraphs[0].text == "My Report"
+
+
+def test_export_image_not_found(tmp_path):
+    md = "![alt text](nonexistent.png)\n\nNext paragraph."
+    exporter = MarkdownExporter()
+    output = tmp_path / "out.docx"
+    exporter.export(md, str(output))
+
+    doc = Document(str(output))
+    paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+    assert any("[图片未找到或无法读取: nonexistent.png]" in t for t in paragraphs)
+    assert any("Next paragraph." in t for t in paragraphs)
+
+
+def test_export_image_embedded(tmp_path):
+    from PIL import Image
+
+    img_path = tmp_path / "test.png"
+    Image.new("RGB", (100, 100), color="red").save(img_path)
+
+    md = f"![red square]({img_path})\n\nAfter image."
+    exporter = MarkdownExporter()
+    output = tmp_path / "out.docx"
+    exporter.export(md, str(output))
+
+    doc = Document(str(output))
+    # Image is embedded as a paragraph with a picture run
+    assert any(len(p.runs) > 0 and p.runs[0].element.xpath(".//pic:pic") for p in doc.paragraphs)
+    paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
+    assert any("After image." in t for t in paragraphs)
+
+
+def test_export_table_with_dash_content(tmp_path):
+    """Ensure cells containing '-' are not mistaken for separator rows."""
+    md = "| A | B |\n|---|---|\n| - | 2 |"
+    exporter = MarkdownExporter()
+    output = tmp_path / "out.docx"
+    exporter.export(md, str(output))
+
+    doc = Document(str(output))
+    assert len(doc.tables) == 1
+    # Row 0 is header, row 1 is data
+    assert doc.tables[0].cell(0, 0).text == "A"
+    assert doc.tables[0].cell(1, 0).text == "-"
+    assert doc.tables[0].cell(1, 1).text == "2"
+
+
+def test_export_html_img_embedded(tmp_path):
+    from PIL import Image
+
+    img_path = tmp_path / "red.png"
+    Image.new("RGB", (100, 100), color="red").save(img_path)
+
+    md = f'<img src="{img_path}" alt="red square" width="2.0">'
+    exporter = MarkdownExporter()
+    output = tmp_path / "out.docx"
+    exporter.export(md, str(output))
+
+    doc = Document(str(output))
+    assert any(len(p.runs) > 0 and p.runs[0].element.xpath(".//pic:pic") for p in doc.paragraphs)

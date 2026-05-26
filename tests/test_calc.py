@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from report_agent.core.calc import safe_eval, validate_expression
+from report_agent.core.calc import safe_eval
 
 
 def test_safe_eval_arithmetic():

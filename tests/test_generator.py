@@ -57,14 +57,14 @@ async def test_calc_with_csv(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_missing_placeholder_raises():
+async def test_missing_placeholder_raises(tmp_path):
     """Template has a placeholder not configured in fillings."""
     gen = ReportGenerator(mock_mode=True)
 
     with pytest.raises(ReportGenerationError) as exc_info:
         await gen.generate(
             template="{% missing %}",
-            output="out.docx",
+            output=tmp_path / "out.docx",
             fillings={},
         )
 
@@ -72,22 +72,21 @@ async def test_missing_placeholder_raises():
 
 
 @pytest.mark.asyncio
-async def test_extra_placeholder_warns(capsys):
+async def test_extra_placeholder_warns(caplog, tmp_path):
     """Fillings has a placeholder not used in template."""
     gen = ReportGenerator(mock_mode=True)
-    output = "out.docx"
+    output = tmp_path / "out.docx"
 
-    await gen.generate(
-        template="{% used %}",
-        output=output,
-        fillings={
-            "used": {"type": "llm", "prompt": "x"},
-            "extra": {"type": "llm", "prompt": "y"},
-        },
-    )
-
-    captured = capsys.readouterr()
-    assert "extra" in captured.out
+    with caplog.at_level("WARNING", logger="report_agent.generator"):
+        await gen.generate(
+            template="{% used %}",
+            output=output,
+            fillings={
+                "used": {"type": "llm", "prompt": "x"},
+                "extra": {"type": "llm", "prompt": "y"},
+            },
+        )
+    assert "extra" in caplog.text
 
 
 @pytest.mark.asyncio

@@ -22,19 +22,14 @@ class LLMClient:
         self.model = model
         self.timeout = timeout
         self.mock_mode = mock_mode
-        self._client: Optional[httpx.AsyncClient] = None
-
-    def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                headers={
-                    "Authorization": f"Bearer {self.api_key}",
-                    "Content-Type": "application/json",
-                },
-                timeout=self.timeout,
-            )
-        return self._client
+        self._client = httpx.AsyncClient(
+            base_url=self.base_url,
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+            },
+            timeout=self.timeout,
+        )
 
     async def chat(
         self,
@@ -62,16 +57,18 @@ class LLMClient:
         }
         payload = {k: v for k, v in payload.items() if v is not None}
 
-        client = self._get_client()
-        response = await client.post("/chat/completions", json=payload)
+        response = await self._client.post("/chat/completions", json=payload)
         response.raise_for_status()
         data = response.json()
-        return data["choices"][0]["message"]["content"]
+        try:
+            return data["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError) as exc:
+            raise RuntimeError(
+                f"Unexpected LLM response format: {type(exc).__name__}"
+            ) from exc
 
     async def close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        await self._client.aclose()
 
     async def __aenter__(self) -> LLMClient:
         return self

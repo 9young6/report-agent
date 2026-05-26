@@ -1,6 +1,8 @@
 """Report Agent: Configuration-driven report generation."""
 
-from report_agent.generator import ReportGenerationError, ReportGenerator
+from report_agent.exceptions import ReportGenerationError
+from report_agent.fillers.registry import register_filler
+from report_agent.generator import ReportGenerator
 
-__all__ = ["ReportGenerator", "ReportGenerationError"]
-__version__ = "0.2.0"
+__all__ = ["ReportGenerator", "ReportGenerationError", "register_filler"]
+__version__ = "0.3.0"

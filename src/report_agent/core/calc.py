@@ -66,6 +66,18 @@ def _validate_ast(tree: ast.AST) -> None:
         if type(node) not in _ALLOWED_NODES:
             raise SyntaxError(f"Disallowed AST node: {type(node).__name__}")
 
+        # Block introspection via dunder attributes (e.g. __class__, __bases__)
+        if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
+            raise SyntaxError(f"Disallowed attribute access: {node.attr}")
+
+        # Restrict function calls to builtins whitelist or attribute methods
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                if node.func.id not in _ALLOWED_BUILTINS:
+                    raise SyntaxError(f"Disallowed function call: {node.func.id}")
+            elif not isinstance(node.func, ast.Attribute):
+                raise SyntaxError("Disallowed callable expression")
+
 
 def validate_expression(expression: str) -> None:
     """Parse and validate that *expression* contains only allowed AST nodes.

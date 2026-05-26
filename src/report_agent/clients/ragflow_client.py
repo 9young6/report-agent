@@ -1,7 +1,7 @@
 """Async RAGFlow API client."""
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 
@@ -20,19 +20,14 @@ class RAGFlowClient:
         self.api_key = api_key
         self.timeout = timeout
         self.api_path = api_path
-        self._client: Optional[httpx.AsyncClient] = None
-
-    def _get_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            headers: dict[str, str] = {"Content-Type": "application/json"}
-            if self.api_key:
-                headers["Authorization"] = f"Bearer {self.api_key}"
-            self._client = httpx.AsyncClient(
-                base_url=self.base_url,
-                headers=headers,
-                timeout=self.timeout,
-            )
-        return self._client
+        headers: dict[str, str] = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        self._client = httpx.AsyncClient(
+            base_url=self.base_url,
+            headers=headers,
+            timeout=self.timeout,
+        )
 
     async def retrieve(
         self,
@@ -51,10 +46,11 @@ class RAGFlowClient:
             "top_k": top_k,
             **kwargs,
         }
-        client = self._get_client()
-        response = await client.post(self.api_path, json=payload)
+        response = await self._client.post(self.api_path, json=payload)
         response.raise_for_status()
         data = response.json()
+        if not isinstance(data, dict):
+            raise RuntimeError(f"Unexpected RAGFlow response type: {type(data).__name__}")
         # Adapt to common RAGFlow response shapes
         if "data" in data and isinstance(data["data"], dict):
             return data["data"].get("chunks", [])
@@ -63,9 +59,7 @@ class RAGFlowClient:
         return data.get("chunks", [])
 
     async def close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        await self._client.aclose()
 
     async def __aenter__(self) -> RAGFlowClient:
         return self

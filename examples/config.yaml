@@ -8,6 +8,7 @@ ragflow_api_path: /api/retrieval
 
 llm_endpoint: http://localhost:8000/v1
 llm_model: qwen-72b
+# image_endpoint: http://localhost:8000/v1  # 图片生成 API（可选）
 
 fillings:
   营收情况:
@@ -25,6 +26,12 @@ fillings:
     expression: "(df[df['year']==2023]['revenue'].values[0] / df[df['year']==2022]['revenue'].values[0] - 1) * 100"
     post_process:
       system_prompt: "以下计算结果是否逻辑自洽？请简要说明"
+
+  数据表格:
+    type: table
+    source: examples/data/finance.csv
+    source_type: csv
+    max_rows: 10
 
   总结:
     type: llm

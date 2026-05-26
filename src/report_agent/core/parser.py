@@ -15,6 +15,8 @@ class Placeholder:
     params: dict[str, str]
     default: Optional[str]
     raw: str
+    context_before: str = ""
+    context_after: str = ""
 
 
 class TemplateParser:
@@ -27,10 +29,15 @@ class TemplateParser:
     def __init__(self, template_text: str) -> None:
         self.template_text = template_text
 
-    def parse(self) -> list[Placeholder]:
-        """Extract all placeholders, parse parameters and defaults, deduplicate by node_id."""
+    def parse(self, context_lines: int = 3) -> list[Placeholder]:
+        """Extract all placeholders, parse parameters and defaults, deduplicate by node_id.
+
+        Args:
+            context_lines: Number of lines before/after the placeholder to capture as context.
+        """
         seen: set[str] = set()
         placeholders: list[Placeholder] = []
+        lines = self.template_text.splitlines()
 
         for match in self._placeholder_re.finditer(self.template_text):
             raw = match.group(0)
@@ -39,16 +46,42 @@ class TemplateParser:
             node_id, params, default = self._parse_inner(inner)
             if node_id and node_id not in seen:
                 seen.add(node_id)
+                # Extract context: find which line the match is on
+                before = self._get_context(match.start(), lines, context_lines, direction="before")
+                after = self._get_context(match.end(), lines, context_lines, direction="after")
                 placeholders.append(
                     Placeholder(
                         node_id=node_id,
                         params=params,
                         default=default,
                         raw=raw,
+                        context_before=before,
+                        context_after=after,
                     )
                 )
 
         return placeholders
+
+    @staticmethod
+    def _get_context(pos: int, lines: list[str], n: int, direction: str) -> str:
+        """Get n lines before or after a character position."""
+        # Find which line the position falls on
+        cumulative = 0
+        target_line = 0
+        for i, line in enumerate(lines):
+            line_end = cumulative + len(line) + 1  # +1 for newline
+            if cumulative <= pos < line_end:
+                target_line = i
+                break
+            cumulative = line_end
+
+        if direction == "before":
+            start = max(0, target_line - n)
+            return "\n".join(lines[start:target_line])
+        else:
+            end = min(len(lines), target_line + n + 1)
+            return "\n".join(lines[target_line + 1:end])
+        return ""
 
     def render(self, results: dict[str, dict]) -> str:
         """Replace each {% ... %} occurrence with the corresponding node result."""
@@ -94,5 +127,7 @@ class TemplateParser:
         node_spec = self._param_re.sub("", inner)
         parts = node_spec.strip().split()
         node_id = parts[0] if parts else ""
+        if not node_id:
+            raise ValueError(f"占位符缺少 node_id: {inner!r}")
 
         return node_id, params, default
