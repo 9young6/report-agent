@@ -1,0 +1,354 @@
+"""Tests for FastAPI service layer."""
+from __future__ import annotations
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from report_agent.api import server as server_module
+from report_agent.api.server import app
+from report_agent.core.template_store import TemplateStore
+
+
+@pytest.fixture
+async def client():
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+@pytest.mark.asyncio
+async def test_health(client):
+    resp = await client.get("/health")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["status"] == "ok"
+    assert "fillers" in data
+    assert "llm" in data["fillers"]
+
+
+@pytest.mark.asyncio
+async def test_list_fillers(client):
+    resp = await client.get("/fillers")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "llm" in data["fillers"]
+    assert "rag" in data["fillers"]
+    assert "table" in data["fillers"]
+    assert "image" in data["fillers"]
+
+
+@pytest.mark.asyncio
+async def test_generate_mock(client, tmp_path):
+    output = tmp_path / "out.docx"
+    payload = {
+        "template": "Hello {% name %}!",
+        "fillings": {
+            "name": {"type": "llm", "prompt": "Name"},
+        },
+        "output_path": str(output),
+        "config": {"mock_mode": True},
+        "dry_run": True,
+    }
+    resp = await client.post("/generate", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "[MOCK LLM]" in data["rendered"]
+    assert data["dry_run"] is True
+
+
+@pytest.mark.asyncio
+async def test_generate_markdown_authoring_mock(client, tmp_path):
+    output = tmp_path / "out.docx"
+    payload = {
+        "template": (
+            "# Report\n\n"
+            "{% summary %}\n\n"
+            "```report-agent\n"
+            "type: llm\n"
+            'prompt: "Write summary"\n'
+            "```\n"
+        ),
+        "fillings": {},
+        "output_path": str(output),
+        "config": {"mock_mode": True},
+        "dry_run": True,
+    }
+    resp = await client.post("/generate", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "[MOCK LLM]" in data["rendered"]
+    assert "```report-agent" not in data["rendered"]
+
+
+@pytest.mark.asyncio
+async def test_generate_missing_placeholder(client, tmp_path):
+    output = tmp_path / "out.docx"
+    payload = {
+        "template": "Hello {% name %}!",
+        "fillings": {},
+        "output_path": str(output),
+        "config": {"mock_mode": True},
+    }
+    resp = await client.post("/generate", json=payload)
+    assert resp.status_code == 400
+    data = resp.json()
+    assert "缺少配置" in data["detail"]
+
+
+@pytest.mark.asyncio
+async def test_compile_template_endpoint(client):
+    payload = {
+        "template": (
+            "# Report\n\n"
+            "{% summary type=\"llm\" prompt=\"inline\" %}\n\n"
+            "```report-agent\n"
+            'prompt: "block"\n'
+            "```\n"
+        )
+    }
+    resp = await client.post("/compile-template", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["compiled_template"].strip() == "# Report\n\n{% summary %}"
+    assert data["compiled_fillings"]["summary"]["prompt"] == "block"
+    assert data["bindings"]["summary"]["block"] is not None
+    assert data["diagnostics"] == []
+
+
+@pytest.mark.asyncio
+async def test_compile_template_uses_config_path(client, monkeypatch):
+    seen_configs = []
+
+    def fake_get_generator(config=None):
+        seen_configs.append(config)
+        return object()
+
+    monkeypatch.setattr(server_module, "_get_generator", fake_get_generator)
+
+    payload = {
+        "template": (
+            "# Report\n\n"
+            "{% summary type=\"llm\" prompt=\"inline\" %}\n\n"
+            "```report-agent\n"
+            'prompt: "block"\n'
+            "```\n"
+        ),
+        "config": {"mock_mode": True},
+    }
+
+    resp = await client.post("/compile-template", json=payload)
+    assert resp.status_code == 200
+    assert seen_configs == [{"mock_mode": True}]
+
+    data = resp.json()
+    assert data["compiled_template"].strip() == "# Report\n\n{% summary %}"
+    assert data["compiled_fillings"]["summary"]["prompt"] == "block"
+    assert data["bindings"]["summary"]["block"] is not None
+    assert data["diagnostics"] == []
+
+
+@pytest.mark.asyncio
+async def test_batch_mock(client, tmp_path):
+    payload = {
+        "template": "Report for {% item %}",
+        "fillings": {
+            "item": {"type": "llm", "prompt": "Item: {{item}}"},
+        },
+        "params": {"item": ["Q1", "Q2"]},
+        "output_pattern": "report_{{item}}.docx",
+        "output_dir": str(tmp_path),
+        "config": {"mock_mode": True},
+    }
+    resp = await client.post("/batch", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data["outputs"]) == 2
+    assert (tmp_path / "report_Q1.docx").exists()
+    assert (tmp_path / "report_Q2.docx").exists()
+
+
+@pytest.mark.asyncio
+async def test_batch_missing_param(client):
+    payload = {
+        "template": "{% x %}",
+        "fillings": {"x": {"type": "llm", "prompt": "{{missing}}"}},
+        "params": {"name": ["A"]},
+        "output_pattern": "{{name}}.docx",
+    }
+    resp = await client.post("/batch", json=payload)
+    assert resp.status_code == 400
+    data = resp.json()
+    assert "missing" in data["detail"]
+
+
+@pytest.mark.asyncio
+async def test_analyze_template_mock(client):
+    payload = {
+        "template": (
+            "# Report\n\n"
+            "## Overview\n\n"
+            "This is a very long paragraph that should be detected as needing a placeholder "
+            "because it contains a lot of content that looks like it should be generated by AI.\n\n"
+            "- list item\n"
+        ),
+        "config": {"mock_mode": True},
+    }
+    resp = await client.post("/analyze-template", json=payload)
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "{% auto_para_0 %}" in data["template"]
+    assert "auto_para_0" in data["fillings"]
+    assert data["fillings"]["auto_para_0"]["type"] == "llm"
+
+
+@pytest.mark.asyncio
+async def test_import_template_no_analyze(client):
+    from io import BytesIO
+
+    content = b"# Hello\n\nWorld"
+    resp = await client.post(
+        "/import-template",
+        data={"auto_analyze": "false"},
+        files={"file": ("test.md", BytesIO(content), "text/markdown")},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["template"] == "# Hello\n\nWorld"
+    assert data["fillings"] == {}
+
+
+@pytest.mark.asyncio
+async def test_import_template_auto_analyze_mock(client):
+    from io import BytesIO
+
+    content = (
+        b"# Report\n\n"
+        b"## Section\n\n"
+        b"This is a very long paragraph that should be detected as content to be generated "
+        b"by the AI because it is quite lengthy and detailed.\n"
+    )
+    resp = await client.post(
+        "/import-template",
+        data={"auto_analyze": "true", "config": '{"mock_mode": true}'},
+        files={"file": ("test.md", BytesIO(content), "text/markdown")},
+    )
+    assert resp.status_code == 200
+    data = resp.json()
+    assert "{% auto_para_0 %}" in data["template"]
+    assert "auto_para_0" in data["fillings"]
+
+
+@pytest.mark.asyncio
+async def test_templates_crud(client):
+    # Save
+    save_payload = {
+        "template": "# T\n\n{% p %}",
+        "fillings": {"p": {"type": "llm"}},
+        "name": "crud_test",
+    }
+    resp = await client.post("/templates/save", json=save_payload)
+    assert resp.status_code == 200
+    save_data = resp.json()
+    assert save_data["status"] == "saved"
+    filename = save_data["filename"]
+
+    # List
+    resp = await client.get("/templates")
+    assert resp.status_code == 200
+    list_data = resp.json()
+    assert any(t["filename"] == filename for t in list_data["templates"])
+
+    # Load
+    resp = await client.get(f"/templates/{filename}")
+    assert resp.status_code == 200
+    load_data = resp.json()
+    assert load_data["template"] == "# T\n\n{% p %}"
+
+    # Delete
+    resp = await client.delete(f"/templates/{filename}")
+    assert resp.status_code == 200
+    del_data = resp.json()
+    assert del_data["status"] == "deleted"
+
+    # Load after delete → 404
+    resp = await client.get(f"/templates/{filename}")
+    assert resp.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_templates_load_compiled_authoring_template(client):
+    save_payload = {
+        "template": '{% summary type="llm" prompt="from-template" %}',
+        "fillings": {"summary": {"type": "llm", "prompt": "stale-override"}},
+        "name": "authoring_template",
+    }
+    resp = await client.post("/templates/save", json=save_payload)
+    assert resp.status_code == 200
+    filename = resp.json()["filename"]
+
+    try:
+        resp = await client.get(f"/templates/{filename}")
+        assert resp.status_code == 200
+        load_data = resp.json()
+        assert load_data["template"] == '{% summary type="llm" prompt="from-template" %}'
+        assert load_data["fillings"]["summary"]["prompt"] == "from-template"
+    finally:
+        await client.delete(f"/templates/{filename}")
+
+
+@pytest.mark.asyncio
+async def test_templates_save_rejects_invalid_authoring_template(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(server_module, "store", TemplateStore(store_dir=tmp_path))
+
+    save_payload = {
+        "template": '{% summary prompt="Write summary" %}',
+        "fillings": {},
+        "name": "invalid_template",
+    }
+    resp = await client.post("/templates/save", json=save_payload)
+    assert resp.status_code == 400
+    assert resp.json()["detail"]
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.asyncio
+async def test_templates_load_distinguishes_missing_and_invalid_content(client, monkeypatch, tmp_path):
+    monkeypatch.setattr(server_module, "store", TemplateStore(store_dir=tmp_path))
+
+    bad_filename = "invalid.yaml"
+    (tmp_path / bad_filename).write_text(
+        'template: "{% summary prompt=\\"Write summary\\" %}"\n'
+        "fillings: {}\n"
+        'saved_at: "2026-05-26T00:00:00"\n',
+        encoding="utf-8",
+    )
+
+    resp = await client.get(f"/templates/{bad_filename}")
+    assert resp.status_code == 400
+
+    missing = await client.get("/templates/missing.yaml")
+    assert missing.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_generate_500_error(client, tmp_path, monkeypatch):
+    """Simulate an unexpected internal error and verify 500 response."""
+    from report_agent import generator as gen_mod
+
+    async def _broken_generate(*args, **kwargs):
+        raise RuntimeError("simulated internal error")
+
+    monkeypatch.setattr(gen_mod.ReportGenerator, "generate", _broken_generate)
+
+    output = tmp_path / "out.docx"
+    payload = {
+        "template": "Hello {% name %}!",
+        "fillings": {"name": {"type": "llm", "prompt": "Name"}},
+        "output_path": str(output),
+    }
+    resp = await client.post("/generate", json=payload)
+    assert resp.status_code == 500
+    data = resp.json()
+    # Detail should be sanitized (not leak internal error)
+    assert data["detail"] == "Internal server error"
+    assert "simulated" not in data["detail"]
