@@ -60,6 +60,31 @@ _ALLOWED_BUILTINS = {
     "None": None,
 }
 
+_ALLOWED_METHODS = frozenset({
+    # Aggregation
+    "sum", "mean", "median", "std", "min", "max", "count", "nunique",
+    "describe", "value_counts",
+    # Selection / slicing
+    "head", "tail", "iloc", "loc", "isin",
+    # Transformation
+    "sort_values", "sort_index", "fillna", "dropna", "drop_duplicates",
+    "astype", "round", "abs",
+    # Grouping
+    "groupby", "agg", "apply",
+    # Info
+    "unique", "shape", "columns", "index", "dtype", "dtypes",
+    "items", "keys", "values",
+    # Conversion (safe)
+    "to_dict", "to_list", "to_string", "tolist",
+    # String ops
+    "str",
+    # Math ops
+    "add", "sub", "mul", "div", "cumsum", "cumprod", "pct_change",
+    # Misc safe
+    "copy", "reset_index", "set_index", "rename", "drop",
+    "merge", "concat", "join",
+})
+
 
 def _validate_ast(tree: ast.AST) -> None:
     for node in ast.walk(tree):
@@ -75,7 +100,10 @@ def _validate_ast(tree: ast.AST) -> None:
             if isinstance(node.func, ast.Name):
                 if node.func.id not in _ALLOWED_BUILTINS:
                     raise SyntaxError(f"Disallowed function call: {node.func.id}")
-            elif not isinstance(node.func, ast.Attribute):
+            elif isinstance(node.func, ast.Attribute):
+                if node.func.attr not in _ALLOWED_METHODS:
+                    raise SyntaxError(f"Disallowed method call: {node.func.attr}")
+            else:
                 raise SyntaxError("Disallowed callable expression")
 
 

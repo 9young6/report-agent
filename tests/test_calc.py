@@ -32,3 +32,20 @@ def test_safe_eval_with_upstream():
 def test_safe_eval_disallowed_node():
     with pytest.raises(SyntaxError):
         safe_eval("lambda x: x")
+
+
+def test_safe_eval_blocks_dangerous_methods():
+    """safe_eval should block dangerous method calls like to_csv, eval."""
+    df = pd.DataFrame({"a": [1, 2, 3]})
+    with pytest.raises(SyntaxError, match="Disallowed method"):
+        safe_eval("df.to_csv('/tmp/evil.csv')", {"df": df})
+    with pytest.raises(SyntaxError, match="Disallowed method"):
+        safe_eval("df.eval('a + 1')", {"df": df})
+
+
+def test_safe_eval_allows_whitelisted_methods():
+    """safe_eval should allow safe DataFrame methods."""
+    df = pd.DataFrame({"a": [1, 2, 3]})
+    assert safe_eval("df['a'].sum()", {"df": df}) == 6
+    assert safe_eval("df['a'].mean()", {"df": df}) == 2.0
+    assert safe_eval("df.head(2).shape[0]", {"df": df}) == 2
