@@ -1,36 +1,49 @@
 """Compile Markdown authoring syntax into template + fillings."""
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
+import hashlib
+import json
 import re
 from typing import Any
 
 import yaml
 
+from report_agent.core.patterns import find_placeholders, param_re, placeholder_re
 from report_agent.exceptions import ReportGenerationError
 
 
-SUPPORTED_AUTHOR_TYPES: dict[str, dict[str, Any]] = {
-    "llm": {
-        "defaults": {
-            "type": "llm",
-            "system_prompt": "",
-            "max_prompt_length": 10000,
-        },
-        "required": {"prompt"},
-        "allowed": {"type", "prompt", "system_prompt", "max_prompt_length"},
-        "int_fields": {"max_prompt_length"},
-    },
-    "rag": {
-        "defaults": {
-            "type": "rag",
-            "top_k": 5,
-        },
-        "required": {"query", "dataset_id"},
-        "allowed": {"type", "query", "dataset_id", "top_k", "post_process"},
-        "int_fields": {"top_k"},
-    },
-}
+def _schema_from_registry(author_type: str) -> dict[str, Any] | None:
+    """Build validation schema from FillerRegistry for dynamic filler types."""
+    try:
+        from report_agent.fillers.registry import FillerRegistry
+        schema = FillerRegistry.get_schema(author_type)
+    except (ValueError, ImportError):
+        return None
+
+    fields = schema.get("fields", [])
+    defaults: dict[str, Any] = {"type": author_type}
+    allowed: set[str] = {"type"}
+    required: set[str] = set()
+    int_fields: set[str] = set()
+
+    for f in fields:
+        fname = f["name"]
+        allowed.add(fname)
+        if f.get("default") is not None:
+            defaults[fname] = f["default"]
+        if f.get("required"):
+            required.add(fname)
+        if f["type"] == "number":
+            int_fields.add(fname)
+
+    return {
+        "defaults": defaults,
+        "required": required,
+        "allowed": allowed,
+        "int_fields": int_fields,
+    }
 
 
 @dataclass(frozen=True)
@@ -97,18 +110,31 @@ class _BlockMatch:
 class TemplateCompiler:
     """Compile authoring placeholders into legacy template + fillings form."""
 
-    _placeholder_re = re.compile(r"\{%\s*(.*?)\s*%\}", re.DOTALL)
-    _param_re = re.compile(r"""(\w+)=(["'])(.*?)\2""")
+    _placeholder_re = placeholder_re
+    _param_re = param_re
     _block_re = re.compile(
         r"```report-agent[ \t]*\r?\n(?P<body>.*?)(?:\r?\n)```[ \t]*(?:\r?\n)?",
         re.DOTALL,
     )
+
+    def __init__(self) -> None:
+        self._cache: OrderedDict[str, CompileResult] = OrderedDict()
+        self._max_cache_size = 128
+
+    @staticmethod
+    def _cache_key(template_text: str, explicit_fillings: dict[str, dict[str, Any]] | None) -> str:
+        data = json.dumps({"text": template_text, "fillings": explicit_fillings}, sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
     def compile(
         self,
         template_text: str,
         explicit_fillings: dict[str, dict[str, Any]] | None = None,
     ) -> CompileResult:
+        key = self._cache_key(template_text, explicit_fillings)
+        if key in self._cache:
+            return self._cache[key]
+
         placeholders = self._scan_placeholders(template_text)
         blocks = self._scan_blocks(template_text)
         diagnostics: list[TemplateDiagnostic] = []
@@ -179,13 +205,17 @@ class TemplateCompiler:
                 )
 
         compiled_template = self._apply_replacements(template_text, replacements)
-        return CompileResult(
+        result = CompileResult(
             compiled_template=compiled_template,
             compiled_fillings=compiled_fillings,
             bindings=bindings,
             diagnostics=diagnostics,
             has_authoring_syntax=has_authoring_syntax,
         )
+        self._cache[key] = result
+        if len(self._cache) > self._max_cache_size:
+            self._cache.popitem(last=False)
+        return result
 
     def compile_or_raise(
         self,
@@ -213,8 +243,8 @@ class TemplateCompiler:
 
     def _scan_placeholders(self, text: str) -> list[_PlaceholderMatch]:
         items: list[_PlaceholderMatch] = []
-        for match in self._placeholder_re.finditer(text):
-            inner = match.group(1)
+        for match in find_placeholders(text):
+            inner = match.inner
             params = self._extract_params(inner)
             node_spec = self._param_re.sub("", inner)
             parts = node_spec.strip().split()
@@ -224,10 +254,10 @@ class TemplateCompiler:
                 _PlaceholderMatch(
                     name=parts[0],
                     params=params,
-                    raw=match.group(0),
-                    start=match.start(),
-                    end=match.end(),
-                    location=self._span_to_location(text, match.start(), match.end()),
+                    raw=match.raw,
+                    start=match.start,
+                    end=match.end,
+                    location=self._span_to_location(text, match.start, match.end),
                 )
             )
         return items
@@ -320,7 +350,8 @@ class TemplateCompiler:
             )
             return None, diagnostics
 
-        if author_type not in SUPPORTED_AUTHOR_TYPES:
+        schema = _schema_from_registry(author_type)
+        if schema is None:
             diagnostics.append(
                 TemplateDiagnostic(
                     level="error",
@@ -331,8 +362,6 @@ class TemplateCompiler:
                 )
             )
             return None, diagnostics
-
-        schema = SUPPORTED_AUTHOR_TYPES[author_type]
         config = dict(schema["defaults"])
         config.update(inline)
         config.update(block_config)
