@@ -314,3 +314,16 @@ def test_registry_get_schema_and_list_schemas():
     llm_schema = FillerRegistry.get_schema("llm")
     assert llm_schema["type"] == "llm"
     assert "fields" in llm_schema
+
+
+def test_sql_validation_comment_bypass():
+    """SQL injection via comment-stripping should be blocked."""
+    from report_agent.core.security import validate_select_query
+    from report_agent.exceptions import ReportGenerationError
+
+    with pytest.raises(ReportGenerationError):
+        validate_select_query("SEL/**/ECT * FROM users")
+    with pytest.raises(ReportGenerationError):
+        validate_select_query("SELECT * FROM users INTO OUTFILE '/tmp/x'")
+    with pytest.raises(ReportGenerationError):
+        validate_select_query("SHOW TABLES")
