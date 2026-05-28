@@ -122,6 +122,16 @@ def test_parse_context_at_end_of_file() -> None:
     assert placeholders[0].context_after == ""
 
 
+def test_parse_empty_placeholder_raises_report_error():
+    """Empty placeholder (no node_id) should raise ReportGenerationError."""
+    import pytest
+    from report_agent.exceptions import ReportGenerationError
+
+    parser = TemplateParser("{%  %}")
+    with pytest.raises(ReportGenerationError, match="node_id"):
+        parser.parse()
+
+
 def test_placeholder_match_start_end_are_ints():
     """PlaceholderMatch.start and .end must be ints, not methods."""
     from report_agent.core.patterns import PlaceholderMatch, find_placeholders

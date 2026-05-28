@@ -6,6 +6,9 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from report_agent.core.patterns import find_placeholders, param_re, placeholder_re
+from report_agent.exceptions import ReportGenerationError
+
 
 @dataclass(frozen=True)
 class Placeholder:
@@ -22,9 +25,9 @@ class Placeholder:
 class TemplateParser:
     """Parse and render templates using {% node_id %} placeholder syntax."""
 
-    _placeholder_re = re.compile(r"\{%\s*(.*?)\s*%\}", re.DOTALL)
+    _placeholder_re = placeholder_re
     _default_re = re.compile(r"\|\s*default\(([\"'])(.*?)\1\)\s*$")
-    _param_re = re.compile(r"""(\w+)=(["'])(.*?)\2""")
+    _param_re = param_re
 
     def __init__(self, template_text: str) -> None:
         self.template_text = template_text
@@ -39,16 +42,16 @@ class TemplateParser:
         placeholders: list[Placeholder] = []
         lines = self.template_text.splitlines()
 
-        for match in self._placeholder_re.finditer(self.template_text):
-            raw = match.group(0)
-            inner = match.group(1)
+        for match in find_placeholders(self.template_text):
+            raw = match.raw
+            inner = match.inner
 
             node_id, params, default = self._parse_inner(inner)
             if node_id and node_id not in seen:
                 seen.add(node_id)
                 # Extract context: find which line the match is on
-                before = self._get_context(match.start(), lines, context_lines, direction="before")
-                after = self._get_context(match.end(), lines, context_lines, direction="after")
+                before = self._get_context(match.start, lines, context_lines, direction="before")
+                after = self._get_context(match.end, lines, context_lines, direction="after")
                 placeholders.append(
                     Placeholder(
                         node_id=node_id,
@@ -78,31 +81,31 @@ class TemplateParser:
         if direction == "before":
             start = max(0, target_line - n)
             return "\n".join(lines[start:target_line])
-        else:
-            end = min(len(lines), target_line + n + 1)
-            return "\n".join(lines[target_line + 1:end])
-        return ""
+        end = min(len(lines), target_line + n + 1)
+        return "\n".join(lines[target_line + 1:end])
 
     def render(self, results: dict[str, dict]) -> str:
         """Replace each {% ... %} occurrence with the corresponding node result."""
-
-        def _replacer(match: re.Match[str]) -> str:
-            raw = match.group(0)
-            inner = match.group(1)
+        text = self.template_text
+        # Process in reverse so earlier replacements don't shift positions
+        for match in reversed(find_placeholders(text)):
+            raw = match.raw
+            inner = match.inner
 
             node_id, _params, default = self._parse_inner(inner)
             if not node_id:
-                return raw
+                continue
 
             if node_id in results and "result" in results[node_id]:
-                return str(results[node_id]["result"])
+                replacement = str(results[node_id]["result"])
+            elif default is not None:
+                replacement = default
+            else:
+                continue
 
-            if default is not None:
-                return default
+            text = text[: match.start] + replacement + text[match.end :]
 
-            return raw
-
-        return self._placeholder_re.sub(_replacer, self.template_text)
+        return text
 
     def _parse_inner(self, inner: str) -> tuple[str, dict[str, str], Optional[str]]:
         """Parse the inner content of a {% ... %} block.
@@ -128,6 +131,6 @@ class TemplateParser:
         parts = node_spec.strip().split()
         node_id = parts[0] if parts else ""
         if not node_id:
-            raise ValueError(f"占位符缺少 node_id: {inner!r}")
+            raise ReportGenerationError(f"占位符缺少 node_id: {inner!r}")
 
         return node_id, params, default
