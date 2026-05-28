@@ -4,10 +4,11 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from report_agent.exceptions import ReportGenerationError
+from report_agent.core.template_compiler import TemplateCompiler
 from report_agent.services.deps import get_compiler
 from report_agent.services.template_service import (
     analyze_template_response,
@@ -54,8 +55,11 @@ async def analyze_upload(
 
 
 @router.post("/compile")
-async def compile_template(req: CompileRequest) -> dict[str, Any]:
+async def compile_template(
+    req: CompileRequest,
+    compiler: TemplateCompiler = Depends(get_compiler),
+) -> dict[str, Any]:
     try:
-        return compile_template_response(req.template, req.config, compiler=get_compiler())
+        return compile_template_response(req.template, req.config, compiler=compiler)
     except ReportGenerationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

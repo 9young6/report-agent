@@ -4,8 +4,9 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from report_agent.api import server as server_module
+from report_agent.api.app_factory import create_app
 from report_agent.api.server import app
+from report_agent.core.workbench_store import WorkbenchStore
 
 
 @pytest.fixture
@@ -13,6 +14,26 @@ async def client():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
+
+
+@pytest.mark.asyncio
+async def test_create_app_exposes_provided_workbench(tmp_path):
+    bench = WorkbenchStore(
+        db_path=tmp_path / "workbench.sqlite3",
+        workspace_dir=tmp_path,
+    )
+    app = create_app(workbench=bench)
+
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/api/settings")
+        updated = await client.put("/api/settings", json={"mock_mode": True})
+
+    assert response.status_code == 200
+    assert updated.status_code == 200
+    assert updated.json()["mock_mode"] is True
+    assert app.state.workbench is bench
+    assert bench.get_settings()["mock_mode"] is True
 
 
 @pytest.mark.asyncio

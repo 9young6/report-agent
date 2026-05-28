@@ -4,23 +4,22 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from report_agent.api.server import app
+from report_agent.api.app_factory import create_app
 from report_agent.core.workbench_store import WorkbenchStore
-from report_agent.services import deps as deps_module
 
 
 @pytest.fixture
-def workbench(tmp_path, monkeypatch):
+def workbench(tmp_path):
     bench = WorkbenchStore(
         db_path=tmp_path / "workbench.sqlite3",
         workspace_dir=tmp_path,
     )
-    monkeypatch.setattr(deps_module, "_workbench_instance", bench)
     return bench
 
 
 @pytest.fixture
 async def client(workbench):
+    app = create_app(workbench=workbench)
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
