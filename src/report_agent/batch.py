@@ -114,25 +114,27 @@ class BatchGenerator:
         return str(template)
 
     @staticmethod
-    def _render_value(value: Any, ctx: dict[str, Any]) -> Any:
+    def _render_value(value: Any, ctx: dict[str, Any], env: SandboxedEnvironment | None = None) -> Any:
         """Recursively render Jinja2 strings in a value."""
+        if env is None:
+            env = SandboxedEnvironment()
         if isinstance(value, str):
-            return SandboxedEnvironment().from_string(value).render(ctx)
+            return env.from_string(value).render(ctx)
         if isinstance(value, dict):
-            return {k: BatchGenerator._render_value(v, ctx) for k, v in value.items()}
+            return {k: BatchGenerator._render_value(v, ctx, env) for k, v in value.items()}
         if isinstance(value, list):
-            return [BatchGenerator._render_value(item, ctx) for item in value]
+            return [BatchGenerator._render_value(item, ctx, env) for item in value]
         return value
 
-    @staticmethod
     def _render_dict(
+        self,
         data: dict[str, dict[str, Any]], ctx: dict[str, Any]
     ) -> dict[str, dict[str, Any]]:
         """Render Jinja2 strings throughout a fillings config dict."""
         result: dict[str, dict[str, Any]] = {}
         for key, cfg in data.items():
             result[key] = {
-                inner_key: BatchGenerator._render_value(value, ctx)
+                inner_key: BatchGenerator._render_value(value, ctx, self._render_env)
                 for inner_key, value in cfg.items()
             }
         return result
