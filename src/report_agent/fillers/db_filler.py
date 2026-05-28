@@ -50,7 +50,7 @@ class DBFiller(BaseFiller):
         ),
     ]
 
-    async def fill(self, name: str, config: dict) -> str:
+    async def fill(self, name: str, config: dict) -> str | FillerResult:
         connection_string = config.get("connection_string", "")
         query = config.get("query", "")
         output_format = config.get("output_format", "markdown")
