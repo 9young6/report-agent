@@ -6,7 +6,6 @@ from httpx import ASGITransport, AsyncClient
 
 from report_agent.api import server as server_module
 from report_agent.api.server import app
-from report_agent.core.template_store import TemplateStore
 
 
 @pytest.fixture
@@ -81,7 +80,8 @@ async def test_generate_markdown_authoring_mock(client, tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_generate_missing_placeholder(client, tmp_path):
+async def test_generate_missing_placeholder(client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     output = tmp_path / "out.docx"
     payload = {
         "template": "Hello {% name %}!",
@@ -106,7 +106,7 @@ async def test_compile_template_endpoint(client):
             "```\n"
         )
     }
-    resp = await client.post("/compile-template", json=payload)
+    resp = await client.post("/templates/compile", json=payload)
     assert resp.status_code == 200
     data = resp.json()
     assert data["compiled_template"].strip() == "# Report\n\n{% summary %}"
@@ -117,13 +117,15 @@ async def test_compile_template_endpoint(client):
 
 @pytest.mark.asyncio
 async def test_compile_template_uses_config_path(client, monkeypatch):
+    from report_agent.services import template_service
+
     seen_configs = []
 
     def fake_get_generator(config=None):
         seen_configs.append(config)
         return object()
 
-    monkeypatch.setattr(server_module, "_get_generator", fake_get_generator)
+    monkeypatch.setattr(template_service, "get_generator", fake_get_generator)
 
     payload = {
         "template": (
@@ -136,7 +138,7 @@ async def test_compile_template_uses_config_path(client, monkeypatch):
         "config": {"mock_mode": True},
     }
 
-    resp = await client.post("/compile-template", json=payload)
+    resp = await client.post("/templates/compile", json=payload)
     assert resp.status_code == 200
     assert seen_configs == [{"mock_mode": True}]
 
@@ -148,7 +150,8 @@ async def test_compile_template_uses_config_path(client, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_batch_mock(client, tmp_path):
+async def test_batch_mock(client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     payload = {
         "template": "Report for {% item %}",
         "fillings": {
@@ -193,7 +196,7 @@ async def test_analyze_template_mock(client):
         ),
         "config": {"mock_mode": True},
     }
-    resp = await client.post("/analyze-template", json=payload)
+    resp = await client.post("/templates/analyze", json=payload)
     assert resp.status_code == 200
     data = resp.json()
     assert "{% auto_para_0 %}" in data["template"]
@@ -240,99 +243,76 @@ async def test_import_template_auto_analyze_mock(client):
 
 @pytest.mark.asyncio
 async def test_templates_crud(client):
-    # Save
-    save_payload = {
-        "template": "# T\n\n{% p %}",
-        "fillings": {"p": {"type": "llm"}},
+    # Create via workbench
+    create_payload = {
         "name": "crud_test",
+        "markdown_source": "# T\n\n{% p %}",
+        "fillings": {"p": {"type": "llm"}},
     }
-    resp = await client.post("/templates/save", json=save_payload)
-    assert resp.status_code == 200
-    save_data = resp.json()
-    assert save_data["status"] == "saved"
-    filename = save_data["filename"]
+    resp = await client.post("/templates", json=create_payload)
+    assert resp.status_code == 201
+    template_id = resp.json()["id"]
 
     # List
     resp = await client.get("/templates")
     assert resp.status_code == 200
     list_data = resp.json()
-    assert any(t["filename"] == filename for t in list_data["templates"])
+    assert any(t["id"] == template_id for t in list_data["templates"])
 
     # Load
-    resp = await client.get(f"/templates/{filename}")
+    resp = await client.get(f"/templates/{template_id}")
     assert resp.status_code == 200
     load_data = resp.json()
-    assert load_data["template"] == "# T\n\n{% p %}"
+    assert load_data["markdown_source"] == "# T\n\n{% p %}"
 
     # Delete
-    resp = await client.delete(f"/templates/{filename}")
+    resp = await client.delete(f"/templates/{template_id}")
     assert resp.status_code == 200
     del_data = resp.json()
     assert del_data["status"] == "deleted"
 
     # Load after delete → 404
-    resp = await client.get(f"/templates/{filename}")
+    resp = await client.get(f"/templates/{template_id}")
     assert resp.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_templates_load_compiled_authoring_template(client):
-    save_payload = {
-        "template": '{% summary type="llm" prompt="from-template" %}',
-        "fillings": {"summary": {"type": "llm", "prompt": "stale-override"}},
+async def test_templates_load_workbench_template(client):
+    create_payload = {
         "name": "authoring_template",
+        "markdown_source": '{% summary type="llm" prompt="from-template" %}',
+        "fillings": {"summary": {"type": "llm", "prompt": "my-prompt"}},
     }
-    resp = await client.post("/templates/save", json=save_payload)
-    assert resp.status_code == 200
-    filename = resp.json()["filename"]
+    resp = await client.post("/templates", json=create_payload)
+    assert resp.status_code == 201
+    template_id = resp.json()["id"]
 
     try:
-        resp = await client.get(f"/templates/{filename}")
+        resp = await client.get(f"/templates/{template_id}")
         assert resp.status_code == 200
         load_data = resp.json()
-        assert load_data["template"] == '{% summary type="llm" prompt="from-template" %}'
-        assert load_data["fillings"]["summary"]["prompt"] == "from-template"
+        assert load_data["markdown_source"] == '{% summary type="llm" prompt="from-template" %}'
+        assert load_data["fillings"]["summary"]["prompt"] == "my-prompt"
     finally:
-        await client.delete(f"/templates/{filename}")
+        await client.delete(f"/templates/{template_id}")
 
 
 @pytest.mark.asyncio
-async def test_templates_save_rejects_invalid_authoring_template(client, monkeypatch, tmp_path):
-    monkeypatch.setattr(server_module, "store", TemplateStore(store_dir=tmp_path))
-
-    save_payload = {
-        "template": '{% summary prompt="Write summary" %}',
-        "fillings": {},
-        "name": "invalid_template",
-    }
-    resp = await client.post("/templates/save", json=save_payload)
+async def test_get_template_rejects_non_numeric_ref(client):
+    resp = await client.get("/templates/not-a-number")
     assert resp.status_code == 400
-    assert resp.json()["detail"]
-    assert list(tmp_path.iterdir()) == []
 
 
 @pytest.mark.asyncio
-async def test_templates_load_distinguishes_missing_and_invalid_content(client, monkeypatch, tmp_path):
-    monkeypatch.setattr(server_module, "store", TemplateStore(store_dir=tmp_path))
-
-    bad_filename = "invalid.yaml"
-    (tmp_path / bad_filename).write_text(
-        'template: "{% summary prompt=\\"Write summary\\" %}"\n'
-        "fillings: {}\n"
-        'saved_at: "2026-05-26T00:00:00"\n',
-        encoding="utf-8",
-    )
-
-    resp = await client.get(f"/templates/{bad_filename}")
+async def test_delete_template_rejects_non_numeric_ref(client):
+    resp = await client.delete("/templates/not-a-number")
     assert resp.status_code == 400
-
-    missing = await client.get("/templates/missing.yaml")
-    assert missing.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_generate_500_error(client, tmp_path, monkeypatch):
     """Simulate an unexpected internal error and verify 500 response."""
+    monkeypatch.chdir(tmp_path)
     from report_agent import generator as gen_mod
 
     async def _broken_generate(*args, **kwargs):

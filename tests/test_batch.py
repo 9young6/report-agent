@@ -11,7 +11,8 @@ from report_agent.generator import ReportGenerationError, ReportGenerator
 
 
 @pytest.mark.asyncio
-async def test_batch_two_params(tmp_path):
+async def test_batch_two_params(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     template = tmp_path / "tmpl.md"
     template.write_text("Hello {% name %}, welcome to {% city %}!", encoding="utf-8")
 
@@ -80,6 +81,7 @@ async def test_batch_undeclared_template_var_raises():
 
 @pytest.mark.asyncio
 async def test_batch_renders_template_body_before_compile(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     template = tmp_path / "tmpl.md"
     template.write_text(
         "# {{company}} {{year}}\n\n"
@@ -123,7 +125,8 @@ async def test_batch_renders_template_body_before_compile(tmp_path, monkeypatch)
 
 
 @pytest.mark.asyncio
-async def test_batch_from_config(tmp_path):
+async def test_batch_from_config(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     template = tmp_path / "tmpl.md"
     template.write_text("Report for {% item %}", encoding="utf-8")
 

@@ -37,7 +37,8 @@ def test_cli_serve_help():
     assert "--port" in result.output
 
 
-def test_cli_batch_generate(tmp_path):
+def test_cli_batch_generate(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     template = tmp_path / "tmpl.md"
     template.write_text("Report for {% item %}", encoding="utf-8")
 

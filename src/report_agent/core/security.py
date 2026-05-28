@@ -97,7 +97,12 @@ def validate_output_path(
     output_path: str | Path,
     base_dir: str | Path | None = None,
 ) -> Path:
-    """Validate that *output_path* does not traverse outside *base_dir*."""
+    """Validate that *output_path* does not traverse outside *base_dir*.
+
+    If *base_dir* is None, defaults to the current working directory.
+    """
+    if base_dir is None:
+        base_dir = Path.cwd()
     return _validate_path(output_path, base_dir, "Output path")
 
 
