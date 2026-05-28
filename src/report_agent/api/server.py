@@ -192,7 +192,7 @@ async def get_filler_schema(ftype: str) -> dict[str, Any]:
     return FillerRegistry.get_schema(ftype)
 
 
-@app.post("/generate", response_model=GenerateResponse)
+@app.post("/generate", response_model=GenerateResponse, deprecated=True)
 async def generate(req: GenerateRequest) -> GenerateResponse:
     output_path = req.output_path or "report.docx"
     if not req.dry_run:
@@ -217,7 +217,7 @@ async def generate(req: GenerateRequest) -> GenerateResponse:
         raise HTTPException(status_code=500, detail="Internal server error") from exc
 
 
-@app.post("/batch", response_model=BatchResponse)
+@app.post("/batch", response_model=BatchResponse, deprecated=True)
 async def batch(req: BatchRequest) -> BatchResponse:
     gen = get_generator(req.config)
     batch_gen = BatchGenerator(gen)
@@ -237,7 +237,7 @@ async def batch(req: BatchRequest) -> BatchResponse:
         raise HTTPException(status_code=500, detail="Internal server error") from exc
 
 
-@app.post("/templates/compile", response_model=CompileTemplateResponse)
+@app.post("/templates/compile", response_model=CompileTemplateResponse, deprecated=True)
 async def compile_template_alias(req: CompileTemplateRequest) -> CompileTemplateResponse:
     try:
         data = compile_template_response(req.template, req.config, compiler=get_compiler())
@@ -246,7 +246,7 @@ async def compile_template_alias(req: CompileTemplateRequest) -> CompileTemplate
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.post("/templates/analyze", response_model=AnalyzeResponse)
+@app.post("/templates/analyze", response_model=AnalyzeResponse, deprecated=True)
 async def analyze_template_alias(req: AnalyzeRequest) -> AnalyzeResponse:
     try:
         data = await analyze_template_response(req.template, req.config)
@@ -258,7 +258,7 @@ async def analyze_template_alias(req: AnalyzeRequest) -> AnalyzeResponse:
         raise HTTPException(status_code=500, detail="Internal server error") from exc
 
 
-@app.post("/import-template", response_model=AnalyzeResponse)
+@app.post("/import-template", response_model=AnalyzeResponse, deprecated=True)
 async def import_template(
     file: UploadFile = File(..., description="Markdown template file (.md)"),
     auto_analyze: bool = Form(
@@ -368,14 +368,14 @@ async def delete_template(
         raise HTTPException(status_code=400, detail=str(exc))
 
 
-@app.get("/profiles")
+@app.get("/profiles", deprecated=True)
 async def list_profiles(
     workbench: WorkbenchStore = Depends(get_workbench),
 ) -> dict[str, list[dict[str, Any]]]:
     return {"profiles": workbench.list_profiles()}
 
 
-@app.post("/profiles")
+@app.post("/profiles", deprecated=True)
 async def create_profile(
     payload: ProfilePayload,
     workbench: WorkbenchStore = Depends(get_workbench),
@@ -392,7 +392,7 @@ async def create_profile(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.get("/profiles/{profile_id}")
+@app.get("/profiles/{profile_id}", deprecated=True)
 async def get_profile(
     profile_id: int,
     workbench: WorkbenchStore = Depends(get_workbench),
@@ -403,7 +403,7 @@ async def get_profile(
         raise _coerce_not_found(exc) from exc
 
 
-@app.put("/profiles/{profile_id}")
+@app.put("/profiles/{profile_id}", deprecated=True)
 async def update_profile(
     profile_id: int,
     payload: ProfilePayload,
@@ -423,7 +423,7 @@ async def update_profile(
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
-@app.delete("/profiles/{profile_id}")
+@app.delete("/profiles/{profile_id}", deprecated=True)
 async def delete_profile(
     profile_id: int,
     workbench: WorkbenchStore = Depends(get_workbench),
