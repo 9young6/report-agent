@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import shutil
 import subprocess
 import sys
@@ -30,10 +31,18 @@ def _resolve_api_target_host(api_host: str) -> str:
 
 
 def _start_process(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
+    kwargs: dict[str, object] = {
+        "cwd": str(cwd),
+        "env": env,
+    }
+    if os.name == "nt" and hasattr(subprocess, "CREATE_NEW_PROCESS_GROUP"):
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+
     return subprocess.Popen(
         command,
-        cwd=str(cwd),
-        env=env,
+        **kwargs,
     )
 
 
@@ -78,6 +87,33 @@ def _wait_for_backend_ready(
     raise click.ClickException(
         f"backend dev server did not become ready at {url} within {timeout_seconds:.1f}s."
     ) from last_error
+
+
+def _cleanup_process_tree(process: subprocess.Popen, *, force: bool = False) -> None:
+    if process.poll() is not None:
+        return
+
+    if os.name == "nt":
+        command = [
+            "taskkill",
+            "/PID",
+            str(process.pid),
+            "/T",
+        ]
+        if force:
+            command.append("/F")
+        subprocess.run(
+            command,
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        return
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL if force else signal.SIGTERM)
+    except ProcessLookupError:
+        return
 
 
 def run_dev_servers(
@@ -141,10 +177,10 @@ def run_dev_servers(
     finally:
         for proc in (frontend_proc, backend_proc):
             if proc is not None and proc.poll() is None:
-                proc.terminate()
+                _cleanup_process_tree(proc)
         for proc in (frontend_proc, backend_proc):
             if proc is not None:
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
-                    proc.kill()
+                    _cleanup_process_tree(proc, force=True)
