@@ -262,7 +262,8 @@ async def test_table_filler_with_sql(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_image_filler_matplotlib(tmp_path):
+async def test_image_filler_matplotlib(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
     csv_path = tmp_path / "data.csv"
     csv_path.write_text("year,gdp\n2020,100\n2021,110\n2022,120\n", encoding="utf-8")
     gen = ReportGenerator()
