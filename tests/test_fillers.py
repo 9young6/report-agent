@@ -316,6 +316,28 @@ def test_registry_get_schema_and_list_schemas():
     assert "fields" in llm_schema
 
 
+@pytest.mark.asyncio
+async def test_image_filler_rejects_arbitrary_output_dir(tmp_path, monkeypatch):
+    """image_filler should reject output_dir outside workspace."""
+    monkeypatch.chdir(tmp_path)
+    csv_path = tmp_path / "data.csv"
+    csv_path.write_text("x,y\n1,2\n", encoding="utf-8")
+    gen = ReportGenerator()
+    with pytest.raises(ReportGenerationError):
+        await gen.generate(
+            template="{% chart %}",
+            output=tmp_path / "out.docx",
+            fillings={
+                "chart": {
+                    "type": "image",
+                    "source": str(csv_path),
+                    "source_type": "csv",
+                    "output_dir": "/etc/evil",
+                }
+            },
+        )
+
+
 def test_sql_validation_comment_bypass():
     """SQL injection via comment-stripping should be blocked."""
     from report_agent.core.security import validate_select_query
@@ -327,3 +349,16 @@ def test_sql_validation_comment_bypass():
         validate_select_query("SELECT * FROM users INTO OUTFILE '/tmp/x'")
     with pytest.raises(ReportGenerationError):
         validate_select_query("SHOW TABLES")
+
+
+def test_sql_connection_string_validation():
+    """Connection strings with dangerous protocols/params should be rejected."""
+    from report_agent.fillers.data_source import _validate_connection_string
+
+    _validate_connection_string("sqlite:///data.db")
+    _validate_connection_string("postgresql://user:pass@localhost/db")
+
+    with pytest.raises(ReportGenerationError, match="local_infile"):
+        _validate_connection_string("mysql://host/db?allow_local_infile=1")
+    with pytest.raises(ReportGenerationError, match="不支持"):
+        _validate_connection_string("ftp://host/file")

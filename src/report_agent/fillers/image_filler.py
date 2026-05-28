@@ -1,113 +1,210 @@
-"""Image filler: download from URL or generate via API."""
+"""Image filler: render data charts via matplotlib."""
 from __future__ import annotations
 
 import hashlib
-import mimetypes
 from pathlib import Path
-from typing import Optional
 
-import httpx
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import pandas as pd
 
+from report_agent.core.security import validate_output_path
 from report_agent.exceptions import ReportGenerationError
 from report_agent.fillers.base import BaseFiller
 from report_agent.fillers.registry import register_filler
+from report_agent.fillers.schema import FieldSchema
+
+# Chinese font support
+plt.rcParams["font.sans-serif"] = ["SimHei", "Microsoft YaHei", "WenQuanYi Micro Hei"]
+plt.rcParams["axes.unicode_minus"] = False
 
 
 @register_filler("image")
 class ImageFiller(BaseFiller):
-    """Download an image from URL or generate it, returning Markdown image syntax."""
+    """Load data and render charts via matplotlib, returning Markdown image syntax."""
+
+    META = {
+        "label": "图表",
+        "description": "用 matplotlib 渲染数据图表",
+        "color": "#34D399",
+    }
+
+    SCHEMA = [
+        FieldSchema(
+            name="plot_type",
+            field_type="select",
+            label="图表类型",
+            default="line",
+            options=[
+                {"value": "line", "label": "折线图"},
+                {"value": "bar", "label": "柱状图"},
+                {"value": "pie", "label": "饼图"},
+                {"value": "scatter", "label": "散点图"},
+            ],
+        ),
+        FieldSchema(
+            name="source",
+            field_type="string",
+            label="数据源",
+            placeholder="data.csv 或 {% upstream_name %}",
+        ),
+        FieldSchema(
+            name="source_type",
+            field_type="select",
+            label="数据源类型",
+            default="csv",
+            options=[
+                {"value": "csv", "label": "CSV"},
+                {"value": "excel", "label": "Excel"},
+                {"value": "sql", "label": "SQL"},
+                {"value": "ref", "label": "引用上游占位符"},
+            ],
+        ),
+        FieldSchema(
+            name="x_column",
+            field_type="string",
+            label="X 轴列",
+        ),
+        FieldSchema(
+            name="y_column",
+            field_type="string",
+            label="Y 轴列",
+        ),
+        FieldSchema(
+            name="columns",
+            field_type="list",
+            label="筛选列",
+        ),
+        FieldSchema(
+            name="title",
+            field_type="string",
+            label="图表标题",
+        ),
+        FieldSchema(
+            name="xlabel",
+            field_type="string",
+            label="X 轴标签",
+        ),
+        FieldSchema(
+            name="ylabel",
+            field_type="string",
+            label="Y 轴标签",
+        ),
+        FieldSchema(
+            name="output_dir",
+            field_type="string",
+            label="输出目录",
+            default=".",
+        ),
+        FieldSchema(
+            name="width",
+            field_type="string",
+            label="图片宽度",
+            placeholder="例如 600px 或 80%",
+        ),
+        FieldSchema(
+            name="connection_string",
+            field_type="string",
+            label="连接字符串",
+            placeholder="SQL 数据源时使用",
+        ),
+        FieldSchema(
+            name="sql_query",
+            field_type="text",
+            label="SQL 查询",
+            placeholder="SELECT * FROM table",
+        ),
+    ]
 
     async def fill(self, name: str, config: dict) -> str:
-        source = config.get("source", "")  # URL or local path
-        prompt = config.get("prompt", "")  # Generation prompt
+        plot_type = config.get("plot_type", "line")
+        x_column = config.get("x_column", "")
+        y_column = config.get("y_column", "")
+        columns = config.get("columns")
+        title = config.get("title", name)
+        xlabel = config.get("xlabel", x_column)
+        ylabel = config.get("ylabel", y_column)
         output_dir = config.get("output_dir", ".")
+        output_dir = str(validate_output_path(output_dir))
         width = config.get("width", "")
-        alt = config.get("alt", name)
 
         if self.generator.mock_mode:
-            return f"![{alt}]([MOCK IMAGE])"
+            return f"![{title}]([MOCK IMAGE])"
 
-        out_dir = Path(output_dir)
-        out_dir.mkdir(parents=True, exist_ok=True)
-
-        if source:
-            return await self._download(source, out_dir, alt, width)
-
-        if prompt:
-            return await self._generate(prompt, out_dir, alt, width)
-
-        raise ReportGenerationError(
-            "image 类型需要 'source' (URL/路径) 或 'prompt' (生成提示)"
-        )
-
-    async def _download(
-        self, url: str, out_dir: Path, alt: str, width: str
-    ) -> str:
-        if url.startswith("file://"):
+        df = self.resolve_data_source(config, name)
+        if df is None:
             raise ReportGenerationError(
-                "出于安全考虑，file:// URL 不被支持。请使用 http/https 或本地相对路径。"
+                f"image 类型 '{name}' 需要有效的 'source' 或上游 DataFrame"
+            )
+        if not isinstance(df, pd.DataFrame):
+            raise ReportGenerationError(
+                f"image 需要 DataFrame，但得到 {type(df).__name__}"
             )
 
-        ext = self._guess_ext(url) or ".png"
-        filename = f"img_{hashlib.sha256(url.encode()).hexdigest()[:12]}{ext}"
-        dest = out_dir / filename
+        if columns:
+            available = set(df.columns)
+            missing = set(columns) - available
+            if missing:
+                raise ReportGenerationError(
+                    f"image 请求的列不存在: {', '.join(sorted(missing))}\n"
+                    f"可用列: {', '.join(df.columns)}"
+                )
+            df = df[columns]
 
+        # Plot
+        fig, ax = plt.subplots(figsize=(10, 6))
         try:
-            async with httpx.AsyncClient(timeout=60) as client:
-                resp = await client.get(url)
-                resp.raise_for_status()
-                dest.write_bytes(resp.content)
-        except httpx.HTTPError as exc:
-            raise ReportGenerationError(f"下载图片失败: {url}\n{exc}") from exc
+            self._plot(ax, plot_type, df, x_column, y_column)
+            ax.set_title(title, fontsize=14)
+            ax.set_xlabel(xlabel, fontsize=12)
+            ax.set_ylabel(ylabel, fontsize=12)
+            if plot_type in ("bar", "line") and len(df) <= 20:
+                plt.xticks(rotation=45, ha="right")
+            plt.tight_layout()
+
+            # Save
+            out_dir = Path(output_dir)
+            out_dir.mkdir(parents=True, exist_ok=True)
+            filename = f"chart_{hashlib.sha256(name.encode()).hexdigest()[:12]}.png"
+            dest = out_dir / filename
+            fig.savefig(dest, dpi=150)
+        finally:
+            plt.close(fig)
 
         rel = self._make_relative(out_dir, dest)
-        return self._md_image(alt, str(rel), width)
-
-    async def _generate(
-        self, prompt: str, out_dir: Path, alt: str, width: str
-    ) -> str:
-        # Try to use an image generation endpoint if configured.
-        # For now, fall back to placeholder — users can extend this.
-        endpoint = getattr(self.generator, "image_endpoint", None)
-        if not endpoint:
-            raise ReportGenerationError(
-                "image 生成需要配置 'image_endpoint'（如 Stable Diffusion API）"
-            )
-
-        # Standard OpenAI-compatible image generation
-        try:
-            async with httpx.AsyncClient(timeout=120) as client:
-                resp = await client.post(
-                    f"{endpoint}/images/generations",
-                    headers={
-                        "Authorization": f"Bearer {self.generator.llm_api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "prompt": prompt,
-                        "n": 1,
-                        "size": "1024x1024",
-                    },
-                )
-                resp.raise_for_status()
-                data = resp.json()
-                image_url = data["data"][0]["url"]
-                return await self._download(image_url, out_dir, alt, width)
-        except httpx.HTTPError as exc:
-            raise ReportGenerationError(f"图片生成 API 调用失败: {exc}") from exc
+        return self._md_image(title, str(rel), width)
 
     @staticmethod
-    def _guess_ext(url: str) -> Optional[str]:
-        ctype, _ = mimetypes.guess_type(url)
-        if ctype:
-            mapping = {
-                "image/png": ".png",
-                "image/jpeg": ".jpg",
-                "image/gif": ".gif",
-                "image/webp": ".webp",
-            }
-            return mapping.get(ctype)
-        return None
+    def _plot(
+        ax: plt.Axes,
+        plot_type: str,
+        df: pd.DataFrame,
+        x_column: str,
+        y_column: str,
+    ) -> None:
+        if plot_type == "bar":
+            if x_column and y_column and x_column in df.columns and y_column in df.columns:
+                ax.bar(df[x_column].astype(str), df[y_column])
+            else:
+                df.plot.bar(ax=ax)
+        elif plot_type == "pie":
+            if y_column and y_column in df.columns:
+                labels = df[x_column] if x_column and x_column in df.columns else df.index
+                ax.pie(df[y_column], labels=labels, autopct="%1.1f%%")
+            else:
+                df.iloc[:, 0].plot.pie(ax=ax, autopct="%1.1f%%")
+        elif plot_type == "scatter":
+            if x_column and y_column and x_column in df.columns and y_column in df.columns:
+                ax.scatter(df[x_column], df[y_column])
+            else:
+                df.plot.scatter(ax=ax, x=df.columns[0], y=df.columns[1] if len(df.columns) > 1 else df.columns[0])
+        else:
+            # Default: line
+            if x_column and y_column and x_column in df.columns and y_column in df.columns:
+                ax.plot(df[x_column], df[y_column], marker="o")
+            else:
+                df.plot(ax=ax)
 
     @staticmethod
     def _make_relative(base_dir: Path, target: Path) -> Path:
