@@ -36,6 +36,13 @@ from report_agent.services.validation import (
 LOGGER = logging.getLogger("report_agent")
 app = FastAPI(title="Report Agent API", version="0.5.0")
 
+
+@app.exception_handler(422)
+async def validation_exception_handler(request, exc):
+    LOGGER.warning("Validation error on %s %s: %s", request.method, request.url.path, exc)
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
+
 from report_agent.api.settings_router import router as settings_router
 app.include_router(settings_router)
 
@@ -128,7 +135,7 @@ class ProfilePayload(BaseModel):
 
 
 class RunTemplateDraft(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     name: str = "Draft Template"
     markdown_source: str
@@ -138,7 +145,7 @@ class RunTemplateDraft(BaseModel):
 
 
 class RunCreateRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="ignore")
 
     mode: str
     template_id: int | None = None
