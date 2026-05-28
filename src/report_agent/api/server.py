@@ -39,6 +39,9 @@ app = FastAPI(title="Report Agent API", version="0.5.0")
 from report_agent.api.settings_router import router as settings_router
 app.include_router(settings_router)
 
+from report_agent.api.tools_router import router as tools_router
+app.include_router(tools_router)
+
 
 # ---------------------------------------------------------------------------
 # Pydantic request / response models
