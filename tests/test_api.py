@@ -357,3 +357,37 @@ async def test_api_compile_endpoint(client):
     data = resp.json()
     assert data["compiled_template"].strip() == "{% summary %}"
 
+
+@pytest.mark.asyncio
+async def test_retry_run(client, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    # Create a template
+    create_payload = {
+        "name": "retry_test",
+        "markdown_source": "# Report\n\n{% summary %}",
+        "fillings": {"summary": {"type": "llm", "prompt": "Write summary"}},
+    }
+    resp = await client.post("/templates", json=create_payload)
+    assert resp.status_code == 201
+    template_id = resp.json()["id"]
+
+    # Run it in dry_run mode
+    run_payload = {
+        "mode": "dry_run",
+        "template_id": template_id,
+        "input_params": {},
+        "config": {"mock_mode": True},
+    }
+    resp = await client.post("/runs", json=run_payload)
+    assert resp.status_code == 201
+    run_id = resp.json()["id"]
+    assert resp.json()["status"] == "succeeded"
+
+    # Retry
+    resp = await client.post(f"/runs/{run_id}/retry")
+    assert resp.status_code == 201
+    data = resp.json()
+    assert data["status"] == "succeeded"
+    assert data["id"] != run_id  # new run
+
+

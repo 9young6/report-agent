@@ -465,6 +465,20 @@ async def delete_run(
         raise _coerce_not_found(exc) from exc
 
 
+@app.post("/runs/{run_id}/retry")
+async def retry_run(
+    run_id: int,
+    workbench: WorkbenchStore = Depends(get_workbench),
+) -> JSONResponse:
+    try:
+        from report_agent.services.run_service import retry_run as do_retry
+        result = await do_retry(workbench, run_id)
+        status_code = 201 if result.get("status") == "succeeded" else 422
+        return JSONResponse(status_code=status_code, content=result)
+    except ReportGenerationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
 @app.post("/runs")
 async def create_run(
     req: RunCreateRequest,

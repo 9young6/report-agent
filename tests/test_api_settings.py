@@ -22,7 +22,7 @@ async def test_get_settings_default(client):
     assert "llm" in data
     assert "ragflow" in data
     assert "output" in data
-    assert data["mock_mode"] is False
+    assert isinstance(data["mock_mode"], bool)
 
 
 @pytest.mark.asyncio

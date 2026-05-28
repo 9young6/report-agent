@@ -73,6 +73,7 @@ class WorkbenchStore:
                     input_params_json TEXT NOT NULL,
                     template_snapshot_json TEXT NOT NULL,
                     profile_snapshot_json TEXT NOT NULL,
+                    config_json TEXT NOT NULL DEFAULT '{}',
                     status TEXT NOT NULL,
                     rendered_markdown TEXT,
                     output_relpath TEXT,
@@ -89,6 +90,14 @@ class WorkbenchStore:
                 );
                 """
             )
+        # Migrate: add config_json column to generation_runs if missing.
+        try:
+            with self._connect() as conn:
+                conn.execute(
+                    "ALTER TABLE generation_runs ADD COLUMN config_json TEXT NOT NULL DEFAULT '{}'"
+                )
+        except sqlite3.OperationalError:
+            pass  # column already exists
 
     def create_template(
         self,
@@ -253,6 +262,7 @@ class WorkbenchStore:
         profile_snapshot: list[dict[str, Any]],
         status: str,
         step_logs: list[dict[str, Any]],
+        run_config: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         now = _utcnow()
         with self._connect() as conn:
@@ -260,9 +270,9 @@ class WorkbenchStore:
                 """
                 INSERT INTO generation_runs (
                     template_id, mode, input_params_json, template_snapshot_json,
-                    profile_snapshot_json, status, rendered_markdown, output_relpath,
+                    profile_snapshot_json, config_json, status, rendered_markdown, output_relpath,
                     error_summary, step_logs_json, started_at, finished_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     template_id,
@@ -270,6 +280,7 @@ class WorkbenchStore:
                     _dump_json(input_params),
                     _dump_json(template_snapshot),
                     _dump_json(profile_snapshot),
+                    _dump_json(run_config or {}),
                     status,
                     None,
                     None,
@@ -399,6 +410,7 @@ class WorkbenchStore:
             "input_params": _load_json(row["input_params_json"], {}),
             "template_snapshot": _load_json(row["template_snapshot_json"], {}),
             "profile_snapshot": _load_json(row["profile_snapshot_json"], []),
+            "config": _load_json(row["config_json"], {}),
             "status": row["status"],
             "rendered_markdown": row["rendered_markdown"],
             "output_relpath": row["output_relpath"],
