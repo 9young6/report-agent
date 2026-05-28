@@ -120,3 +120,20 @@ def test_parse_context_at_end_of_file() -> None:
     placeholders = parser.parse(context_lines=2)
     assert "## Section" in placeholders[0].context_before
     assert placeholders[0].context_after == ""
+
+
+def test_placeholder_match_start_end_are_ints():
+    """PlaceholderMatch.start and .end must be ints, not methods."""
+    from report_agent.core.patterns import PlaceholderMatch, find_placeholders
+
+    matches = find_placeholders("before {% foo %} after")
+    assert len(matches) == 1
+    m = matches[0]
+    # .start and .end should be ints (dataclass fields), not methods
+    assert isinstance(m.start, int), f"Expected int, got {type(m.start)}"
+    assert isinstance(m.end, int), f"Expected int, got {type(m.end)}"
+    assert m.start == 7
+    assert m.end == 16
+    # group() still works
+    assert m.group(0) == "{% foo %}"
+    assert m.group(1) == "foo"
