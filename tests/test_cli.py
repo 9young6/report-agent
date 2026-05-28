@@ -37,6 +37,30 @@ def test_cli_serve_help():
     assert "--port" in result.output
 
 
+def test_cli_dev_help():
+    runner = CliRunner()
+    result = runner.invoke(main, ["dev", "--help"])
+    assert result.exit_code == 0
+    assert "--api-port" in result.output
+    assert "--frontend-port" in result.output
+
+
+def test_cli_dev_delegates_to_runner(monkeypatch):
+    called = {}
+
+    def fake_run_dev_servers(**kwargs):
+        called.update(kwargs)
+
+    monkeypatch.setattr("report_agent.cli.run_dev_servers", fake_run_dev_servers)
+
+    runner = CliRunner()
+    result = runner.invoke(main, ["dev", "--api-port", "8011", "--frontend-port", "5174"])
+
+    assert result.exit_code == 0
+    assert called["api_port"] == 8011
+    assert called["frontend_port"] == 5174
+
+
 def test_cli_batch_generate(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     template = tmp_path / "tmpl.md"

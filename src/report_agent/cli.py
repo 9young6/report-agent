@@ -9,6 +9,7 @@ import click
 from report_agent.batch import BatchGenerator
 from report_agent.core.security import validate_output_path
 from report_agent.exceptions import ReportGenerationError
+from report_agent.dev_runner import run_dev_servers
 from report_agent.generator import ReportGenerator
 
 
@@ -98,6 +99,22 @@ def serve(host: str, port: int, reload: bool) -> None:
         host=host,
         port=port,
         reload=reload,
+    )
+
+
+@main.command()
+@click.option("--api-host", default="127.0.0.1", help="Backend bind host")
+@click.option("--api-port", default=8000, type=int, help="Backend bind port")
+@click.option("--frontend-host", default="127.0.0.1", help="Frontend bind host")
+@click.option("--frontend-port", default=5173, type=int, help="Frontend bind port")
+def dev(api_host: str, api_port: int, frontend_host: str, frontend_port: int) -> None:
+    """Start backend and frontend together for local development."""
+    run_dev_servers(
+        api_host=api_host,
+        api_port=api_port,
+        frontend_host=frontend_host,
+        frontend_port=frontend_port,
+        repo_root=Path(__file__).resolve().parents[2],
     )
 
 
