@@ -1,7 +1,7 @@
 """Filler registry with decorator-based plugin system."""
 from __future__ import annotations
 
-from typing import Type
+from typing import Any, Type
 
 from report_agent.fillers.base import BaseFiller
 
@@ -33,6 +33,16 @@ class FillerRegistry:
     @classmethod
     def list(cls) -> list[str]:
         return sorted(cls._fillers.keys())
+
+    @classmethod
+    def get_schema(cls, name: str) -> dict[str, Any]:
+        if name not in cls._fillers:
+            raise ValueError(f"Unknown filler type: '{name}'")
+        return cls._fillers[name].get_schema()
+
+    @classmethod
+    def list_schemas(cls) -> list[dict[str, Any]]:
+        return [f.get_schema() for f in cls._fillers.values()]
 
 
 register_filler = FillerRegistry.register

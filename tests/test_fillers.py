@@ -262,24 +262,28 @@ async def test_table_filler_with_sql(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_image_filler_download(tmp_path, respx_mock):
-    respx_mock.get("https://example.com/img.png").mock(
-        return_value=Response(200, content=b"\x89PNG\r\n\x1a\n")
-    )
+async def test_image_filler_matplotlib(tmp_path):
+    csv_path = tmp_path / "data.csv"
+    csv_path.write_text("year,gdp\n2020,100\n2021,110\n2022,120\n", encoding="utf-8")
     gen = ReportGenerator()
     rendered = await gen.generate(
-        template="{% img %}",
+        template="{% chart %}",
         output=tmp_path / "out.docx",
         fillings={
-            "img": {
+            "chart": {
                 "type": "image",
-                "source": "https://example.com/img.png",
+                "plot_type": "line",
+                "source": str(csv_path),
+                "source_type": "csv",
+                "x_column": "year",
+                "y_column": "gdp",
+                "title": "GDP Trend",
                 "output_dir": str(tmp_path),
             }
         },
     )
-    assert "![img]" in rendered
-    assert any(f.name.startswith("img_") for f in tmp_path.iterdir())
+    assert "chart_" in rendered
+    assert any(f.name.startswith("chart_") and f.suffix == ".png" for f in tmp_path.iterdir())
 
 
 @pytest.mark.asyncio
@@ -298,3 +302,15 @@ async def test_db_filler_sql_injection_semicolon_blocked(tmp_path):
             },
         )
     assert "分号" in str(exc_info.value)
+
+
+def test_registry_get_schema_and_list_schemas():
+    """get_schema and list_schemas should work without NameError."""
+    from report_agent.fillers.registry import FillerRegistry
+
+    schemas = FillerRegistry.list_schemas()
+    assert len(schemas) > 0
+    assert all("type" in s for s in schemas)
+    llm_schema = FillerRegistry.get_schema("llm")
+    assert llm_schema["type"] == "llm"
+    assert "fields" in llm_schema
