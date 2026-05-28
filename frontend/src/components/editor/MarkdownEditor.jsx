@@ -1,6 +1,6 @@
 import { useRef, useCallback, useEffect } from 'react';
 import Editor from '@monaco-editor/react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 
 export default function MarkdownEditor() {
   const { state, dispatch } = useWorkbench();

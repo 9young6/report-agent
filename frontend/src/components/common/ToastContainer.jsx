@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 
 const TOAST_STYLES = {
   info: { background: 'var(--surface)', color: 'var(--text)', border: '1px solid var(--border)' },

@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { X, RotateCw } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useRuns } from '../../hooks/useRuns';
 import { api } from '../../api/client';
 
@@ -21,7 +21,7 @@ export default function RunHistoryDrawer() {
       await api.retryRun(runId);
       await refreshRuns();
       addToast('重试已启动');
-    } catch (err) {
+    } catch {
       addToast('重试失败', 'error');
     }
   };

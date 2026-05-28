@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useSettings } from '../../hooks/useSettings';
 
 export default function SettingsPanel() {

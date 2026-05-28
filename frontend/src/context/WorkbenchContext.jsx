@@ -1,6 +1,7 @@
-import { createContext, useContext, useReducer, useCallback } from 'react';
+import { createContext, useReducer, useCallback } from 'react';
 
-const WorkbenchContext = createContext(null);
+// eslint-disable-next-line react-refresh/only-export-components -- context must live with provider
+export const WorkbenchContext = createContext(null);
 
 const initialState = {
   template: { content: '', name: 'Untitled', fillings: {}, dirty: false, id: null },
@@ -61,10 +62,4 @@ export function WorkbenchProvider({ children }) {
       {children}
     </WorkbenchContext.Provider>
   );
-}
-
-export function useWorkbench() {
-  const ctx = useContext(WorkbenchContext);
-  if (!ctx) throw new Error('useWorkbench must be used within WorkbenchProvider');
-  return ctx;
 }

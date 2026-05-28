@@ -1,5 +1,5 @@
 import { Menu, Upload, History, Settings, Save } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useTemplates } from '../../hooks/useTemplates';
 
 export default function Header() {

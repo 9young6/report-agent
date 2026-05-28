@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { api } from '../api/client';
-import { useWorkbench } from '../context/WorkbenchContext';
+import { useWorkbench } from './useWorkbench';
 
 export function useAnalyze() {
   const { dispatch, addToast } = useWorkbench();

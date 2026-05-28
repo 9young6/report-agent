@@ -1,4 +1,4 @@
-import { useWorkbench } from '../context/WorkbenchContext';
+import { useWorkbench } from '../hooks/useWorkbench';
 import Header from '../components/layout/Header';
 import MarkdownEditor from '../components/editor/MarkdownEditor';
 import BottomBar from '../components/layout/BottomBar';

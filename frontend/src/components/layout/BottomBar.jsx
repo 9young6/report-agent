@@ -1,5 +1,5 @@
 import { Play, Download, Loader, Eye } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useRuns } from '../../hooks/useRuns';
 import { api } from '../../api/client';
 

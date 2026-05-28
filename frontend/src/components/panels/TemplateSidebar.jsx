@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { X, Plus, Search, Trash2 } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useTemplates } from '../../hooks/useTemplates';
 
 export default function TemplateSidebar() {

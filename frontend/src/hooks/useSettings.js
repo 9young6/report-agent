@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { api } from '../api/client';
-import { useWorkbench } from '../context/WorkbenchContext';
+import { useWorkbench } from './useWorkbench';
 
 export function useSettings() {
   const { state, dispatch, addToast } = useWorkbench();
@@ -15,7 +15,7 @@ export function useSettings() {
     try {
       const updated = await api.updateSettings(patch);
       dispatch({ type: 'SET_SETTINGS', payload: updated });
-    } catch (err) {
+    } catch {
       addToast('设置更新失败', 'error');
     }
   }, [dispatch, addToast]);

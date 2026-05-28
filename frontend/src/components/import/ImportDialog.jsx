@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { X, FileText, Upload, Clipboard } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 import { useAnalyze } from '../../hooks/useAnalyze';
 
 export default function ImportDialog() {

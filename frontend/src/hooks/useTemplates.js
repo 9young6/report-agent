@@ -1,6 +1,6 @@
 import { useCallback, useState, useEffect } from 'react';
 import { api } from '../api/client';
-import { useWorkbench } from '../context/WorkbenchContext';
+import { useWorkbench } from './useWorkbench';
 
 export function useTemplates() {
   const { state, dispatch, addToast } = useWorkbench();
@@ -16,6 +16,7 @@ export function useTemplates() {
     }
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { refreshTemplates(); }, [refreshTemplates]);
 
   const loadTemplate = useCallback(async (id) => {
@@ -74,7 +75,7 @@ export function useTemplates() {
       await api.deleteTemplate(id);
       await refreshTemplates();
       addToast('模板已删除');
-    } catch (err) {
+    } catch {
       addToast('删除失败', 'error');
     }
   }, [refreshTemplates, addToast]);

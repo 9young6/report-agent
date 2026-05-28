@@ -1,5 +1,5 @@
 import { X } from 'lucide-react';
-import { useWorkbench } from '../../context/WorkbenchContext';
+import { useWorkbench } from '../../hooks/useWorkbench';
 
 const FILLER_TYPES = [
   { value: 'llm', label: 'LLM 文本生成' },
