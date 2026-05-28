@@ -1,182 +1,111 @@
 # Report Agent
 
-单人使用的报告生成工作台。核心流程不是“先配平台”，而是直接把 Markdown 报告草稿导进来，标注占位符、配置填充器、反复 `dry_run`，确认预览和步骤日志，再生成正式 DOCX。
+Report Agent 是一个单用户、轻量级的报告生成工作台。项目只有一个应用：FastAPI 提供后端能力，前端在运行态由后端托管；开发态仍然使用 Vite，但默认入口统一为一个命令。
 
-## 当前产品形态
+## 启动方式
 
-### 工作台目标
-
-这个项目当前围绕三个后端资源组织：
-
-- `templates`
-- `profiles`
-- `runs`
-
-前端是一个薄壳工作台，不引入团队、工作区、任务中心这类平台概念。
-
-### 主工作流
-
-1. 导入 Markdown 文件
-2. 自动分析可生成段落并插入占位符
-3. 在编辑器里直接修改模板
-4. 在右侧检查区配置 placeholder filler、运行参数和 profile
-5. 执行 `dry_run`
-6. 在底部 `Preview Dock` 查看预览和步骤日志
-7. 修正模板或配置后再次运行
-8. 保存模板并生成最终 DOCX
-
-### 前端布局
-
-- 左侧：`Templates` + `Recent Runs`
-- 中间：Markdown 编辑器 + 命令带 + `Preview Dock`
-- 右侧：`Template` / `Run Setup` / `Run History`
-
-## 快速开始
-
-### 后端
+先安装依赖：
 
 ```bash
 pip install -e ".[dev]"
-report-agent serve --host 127.0.0.1 --port 8000 --reload
+cd frontend
+npm install
+cd ..
 ```
 
-如果本机 `8000` 已被占用，换一个端口即可，例如：
+开发模式使用 `report-agent dev`，它会同时启动后端和前端开发服务器：
 
 ```bash
-report-agent serve --host 127.0.0.1 --port 8001 --reload
+report-agent dev
 ```
 
-### 前端
+常用参数：
+
+```bash
+report-agent dev --api-host 127.0.0.1 --api-port 8000 --frontend-host 127.0.0.1 --frontend-port 5173
+```
+
+如果你更习惯脚本入口，也可以使用仓库根目录下的薄封装脚本：
+
+```bash
+./start_dev.sh
+```
+
+```powershell
+.\start_dev.ps1
+```
+
+## 运行方式
+
+运行态由后端直接托管前端构建产物，所以先构建前端：
 
 ```bash
 cd frontend
-npm install
+npm run build
+cd ..
+```
+
+构建结果会输出到 `frontend/dist`。之后使用 `report-agent serve` 启动单应用：
+
+```bash
+report-agent serve --host 127.0.0.1 --port 8000 --reload
+```
+
+对应脚本入口：
+
+```bash
+./start_server.sh --host 127.0.0.1 --port 8000 --reload
+```
+
+```powershell
+.\start_server.ps1 --host 127.0.0.1 --port 8000 --reload
+```
+
+启动后：
+
+- `/` 返回前端工作台
+- `/api/*` 返回后端接口
+- 前后端同源运行，不需要再手动分别启动两个产品
+
+## 前端开发说明
+
+前端仍然保留 Vite 作为开发工具，但默认不建议单独启动。日常开发优先使用根目录的 `report-agent dev`，这样 API 端口和前端代理配置会一起协调。
+
+只有在单独调试前端时，才进入 `frontend/` 执行：
+
+```bash
+cd frontend
 npm run dev
 ```
 
-默认情况下，前端通过 `/api` 代理到 `http://localhost:8000`。如果后端改了端口，启动前端时显式指定：
+这时可通过 `VITE_API_PROXY_TARGET` 覆盖代理目标：
 
 ```bash
 VITE_API_PROXY_TARGET=http://127.0.0.1:8001 npm run dev
 ```
 
-Windows PowerShell:
+Windows PowerShell：
 
 ```powershell
-$env:VITE_API_PROXY_TARGET='http://127.0.0.1:8001'
+$env:VITE_API_PROXY_TARGET = "http://127.0.0.1:8001"
 npm run dev
 ```
 
-## Markdown 导入
+## 常用命令
 
-`/import-template` 现在支持以下编码的 Markdown 文件：
+生成示例报告：
 
-- UTF-8
-- UTF-8 with BOM
-- GB18030（兼容常见中文本地编码）
-
-这保证了中文报告草稿可以直接导入工作台开始编辑。
-
-## 运行模式
-
-### `dry_run`
-
-- 允许未保存草稿直接执行
-- 请求走 `POST /runs`，`mode: dry_run`
-- 返回渲染后的 Markdown、步骤日志和失败摘要
-- 失败时保留上一次成功预览
-
-### `generate`
-
-- 需要当前模板已经保存为资源
-- 请求走 `POST /runs`，`mode: generate`
-- 返回生成记录和最终 `output_relpath`
-
-## 资源 API
-
-### Templates
-
-- `GET /templates`
-- `POST /templates`
-- `GET /templates/{id}`
-- `PUT /templates/{id}`
-- `DELETE /templates/{id}`
-
-### Profiles
-
-- `GET /profiles`
-- `POST /profiles`
-- `GET /profiles/{id}`
-- `PUT /profiles/{id}`
-- `DELETE /profiles/{id}`
-
-### Runs
-
-- `GET /runs`
-- `GET /runs/{id}`
-- `POST /runs`
-
-### Template helpers
-
-- `POST /templates/compile`
-- `POST /templates/analyze`
-- `POST /import-template`
-
-兼容性接口仍然保留在后端，但前端主路径已经切到上面这组资源接口。
-
-## Filler 类型
-
-当前内置 filler：
-
-- `llm` — 文本生成（连接 vLLM、llama.cpp 等 OpenAI 兼容端点）
-- `rag` — RAG 检索，使用官方 [ragflow-sdk](https://github.com/infiniflow/ragflow)，支持 `rerank_id` 重排
-- `calc` — 数值计算（numexpr 引擎，支持从 CSV/Excel/SQL 读取 DataFrame 后计算）
-- `table` — 表格渲染（支持 CSV/Excel/SQL 直接读取并渲染 Markdown 表格）
-- `db` — 只读 SQL 查询（支持输出为 Markdown 表格、JSON、字符串）
-- `image` — 数据图表（matplotlib 渲染，支持 line/bar/pie/scatter，从 CSV/Excel/SQL 读取数据）
-
-这些 filler 由统一注册表管理，前端只消费 `type + config`，不和具体实现强耦合。
-
-## 热插拔扩展
-
-自定义 filler 不需要改核心调度逻辑，只要注册即可：
-
-```python
-from report_agent import BaseFiller, register_filler
-
-
-@register_filler("weather")
-class WeatherFiller(BaseFiller):
-    async def fill(self, name: str, config: dict) -> str:
-        return f"天气：{config.get('city', '北京')}"
+```bash
+report-agent generate -c examples/config.yaml -t examples/template.md -o report.docx
 ```
 
-然后在模板配置中直接使用：
-
-```yaml
-fillings:
-  weather_summary:
-    type: weather
-    city: 上海
-```
-
-这就是当前项目“功能强，但耦合低”的主要边界之一：扩展发生在模型和注册表边界，不把壳层绑死在单一业务流里。
-
-## 示例
-
-- 示例模板：`examples/template.md`
-- 复杂模板：`examples/complex_template.md`
-- 示例配置：`examples/config.yaml`
-
-## 测试与验证
-
-后端：
+运行后端测试：
 
 ```bash
 pytest tests/ -v
 ```
 
-前端：
+运行前端检查：
 
 ```bash
 cd frontend
@@ -185,26 +114,10 @@ npm run build
 node --test tests/*.test.js
 ```
 
-## 代码边界
+## 目录说明
 
-### 后端
-
-- `src/report_agent/core/`: 模板编译、导出、计算、存储
-- `src/report_agent/fillers/`: filler 注册和实现
-- `src/report_agent/clients/`: 外部服务适配
-- `src/report_agent/api/server.py`: FastAPI 服务与工作台资源 API
-
-### 前端
-
-- `frontend/src/App.jsx`: 工作台壳层
-- `frontend/src/api/workbenchClient.js`: 资源 API 客户端
-- `frontend/src/workbench/state.js`: 运行请求和工作台状态规则
-- `frontend/src/components/workbench/`: 运行相关工作台组件
-- `frontend/src/components/config/`: filler 配置表单
-
-## 维护说明
-
-当前代码清理和收口方案记录在：
-
-- `docs/workbench-maintenance-plan.md`
-- `docs/superpowers/specs/2026-05-26-frontend-workbench-wrapup-design.md`
+- `src/report_agent/`：后端核心代码
+- `frontend/src/`：工作台前端源码
+- `config/prompts/`：提示词模板
+- `examples/`：示例模板与配置
+- `reports/`：默认生成输出目录

@@ -1,16 +1,9 @@
-# Report Agent Backend Startup Script (PowerShell)
-# Usage: .\start_server.ps1 [-MockMode] [-Port 8000]
-
+[CmdletBinding()]
 param(
-    [switch]$MockMode,
-    [int]$Port = 8000
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$CliArgs
 )
 
-$env:PYTHONPATH = "src"
-if ($MockMode) {
-    $env:MOCK_MODE = "true"
-    Write-Host "[INFO] Mock mode enabled" -ForegroundColor Yellow
-}
+$ErrorActionPreference = "Stop"
 
-Write-Host "[INFO] Starting Report Agent API on port $Port..." -ForegroundColor Green
-python -m uvicorn report_agent.api.server:app --host 0.0.0.0 --port $Port --reload
+& report-agent serve @CliArgs

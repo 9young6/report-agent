@@ -1,58 +1,63 @@
 # Frontend Workbench
 
-这是 Report Agent 的前端工作台，不是默认 Vite 模板页。
+这里是 Report Agent 的前端工作台源码，不是一个需要独立部署的前端产品。
 
-## 作用
+## 推荐启动方式
 
-前端围绕一个单人工作循环组织：
+默认开发入口在仓库根目录：
 
-1. 导入 Markdown
-2. 编辑模板
-3. 配置 filler
-4. 选择运行 profile
-5. `dry_run`
-6. 查看预览和步骤日志
-7. 生成 DOCX
+```bash
+report-agent dev
+```
 
-## 结构
+这个命令会同时启动：
 
-- `src/App.jsx`: 当前工作台壳层
-- `src/api/workbenchClient.js`: `/templates`、`/profiles`、`/runs` 客户端
-- `src/workbench/state.js`: 运行请求构建和主状态规则
-- `src/components/editor/`: 编辑器和工具栏
-- `src/components/config/`: placeholder filler 配置面板
-- `src/components/workbench/`: `PreviewDock`、`ProfileEditorForm`
-- `src/config/runtime.js`: API base URL 和 dev proxy target
+- FastAPI 后端
+- Vite 前端开发服务器
 
-## 开发
+这样可以保持单应用开发体验，避免手动分别启动两次。
+
+## 仅前端调试
+
+只有在需要单独调试 Vite 行为时，才在当前目录执行：
 
 ```bash
 npm install
 npm run dev
 ```
 
-默认代理目标：
+默认代理：
 
-- `/api` -> `http://localhost:8000`
+- `/api` -> `http://127.0.0.1:8000`
 
-如果后端不在 `8000`，通过环境变量覆盖：
+如需覆盖代理目标：
 
 ```bash
 VITE_API_PROXY_TARGET=http://127.0.0.1:8001 npm run dev
 ```
 
-Windows PowerShell:
+Windows PowerShell：
 
 ```powershell
-$env:VITE_API_PROXY_TARGET='http://127.0.0.1:8001'
+$env:VITE_API_PROXY_TARGET = "http://127.0.0.1:8001"
 npm run dev
 ```
 
-如果前端需要直接请求非代理 API，也可以覆盖：
+如需显式指定 API 基地址，也可以使用：
 
 ```bash
 VITE_API_BASE_URL=http://127.0.0.1:8001 npm run dev
 ```
+
+## 构建与托管
+
+前端构建命令：
+
+```bash
+npm run build
+```
+
+构建产物输出到 `frontend/dist`。在运行态，这个目录会由根应用的 `report-agent serve` 直接托管，用户通过同一个地址访问 UI 和 API。
 
 ## 质量检查
 
@@ -62,20 +67,10 @@ npm run build
 node --test tests/*.test.js
 ```
 
-## 当前设计约束
+## 目录概览
 
-- 编辑器始终是主视觉中心
-- 历史 run 不得覆盖当前 draft
-- failed run 不得清空最近一次成功预览
-- profile 选择采用按类型单选，最终提交 `profile_ids[]`
-- `generate` 必须基于已保存模板资源
-
-## 兼容说明
-
-工作台已经不再使用旧的前端数据流：
-
-- 旧 `useReportAgent`
-- 旧侧栏导航壳层
-- 旧独立预览面板
-
-前端主路径现在统一走工作台资源接口和底部 `Preview Dock`。
+- `src/App.jsx`：工作台外壳
+- `src/components/`：界面组件
+- `src/hooks/`：复用 hooks
+- `src/utils/`：工具函数
+- `src/config/runtime.js`：运行时 API 地址解析
