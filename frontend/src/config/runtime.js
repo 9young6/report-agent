@@ -1,5 +1,5 @@
 export function resolveApiBaseUrl(env = {}) {
-  return env.VITE_API_BASE_URL || '/api';
+  return env.VITE_API_BASE_URL || '';
 }
 
 export function resolveApiProxyTarget(env = {}) {

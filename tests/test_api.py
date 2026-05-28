@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from report_agent.api.app_factory import create_app
+from report_agent.api.app_factory import create_app, resolve_frontend_dist
 from report_agent.api.server import app
 from report_agent.core.workbench_store import WorkbenchStore
 
@@ -34,6 +34,42 @@ async def test_create_app_exposes_provided_workbench(tmp_path):
     assert updated.json()["mock_mode"] is True
     assert app.state.workbench is bench
     assert bench.get_settings()["mock_mode"] is True
+
+
+def test_resolve_frontend_dist_defaults_to_repo_frontend_dist():
+    resolved = resolve_frontend_dist()
+    assert resolved.as_posix().endswith("/frontend/dist")
+
+
+@pytest.mark.asyncio
+async def test_create_app_serves_frontend_dist(tmp_path):
+    dist_dir = tmp_path / "frontend-dist"
+    assets_dir = dist_dir / "assets"
+    assets_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text(
+        "<!doctype html><html><body><div id='app'></div></body></html>",
+        encoding="utf-8",
+    )
+    (assets_dir / "app.js").write_text("console.log('ok')", encoding="utf-8")
+
+    frontend_app = create_app(frontend_dist=dist_dir)
+
+    transport = ASGITransport(app=frontend_app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        root = await client.get("/")
+        asset = await client.get("/assets/app.js")
+        settings = await client.get("/api/settings")
+        templates = await client.get("/templates")
+        spa = await client.get("/editor")
+        health = await client.get("/health")
+
+    assert root.status_code == 200
+    assert "id='app'" in root.text
+    assert asset.status_code == 200
+    assert settings.status_code == 200
+    assert templates.status_code == 200
+    assert "id='app'" in spa.text
+    assert health.status_code == 200
 
 
 @pytest.mark.asyncio

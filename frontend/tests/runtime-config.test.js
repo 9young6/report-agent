@@ -11,9 +11,9 @@ try {
 
 const { resolveApiBaseUrl, resolveApiProxyTarget } = runtimeConfigModule;
 
-test('resolveApiBaseUrl falls back to /api and respects explicit env overrides', () => {
+test('resolveApiBaseUrl falls back to same-origin runtime paths and respects explicit env overrides', () => {
   assert.equal(typeof resolveApiBaseUrl, 'function');
-  assert.equal(resolveApiBaseUrl({}), '/api');
+  assert.equal(resolveApiBaseUrl({}), '');
   assert.equal(resolveApiBaseUrl({ VITE_API_BASE_URL: 'http://127.0.0.1:8001' }), 'http://127.0.0.1:8001');
 });
 
