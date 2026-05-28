@@ -1,0 +1,47 @@
+:root {
+  /* Colors */
+  --bg: #FAFAF9;
+  --surface: #FFFFFF;
+  --surface-hover: #F5F5F4;
+  --border: #E8E5E0;
+  --border-subtle: #F0EDE8;
+  --text: #1A1A1A;
+  --text-secondary: #6B7280;
+  --text-muted: #9CA3AF;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-bg: rgba(37, 99, 235, 0.08);
+  --success: #16A34A;
+  --warning: #D97706;
+  --error: #DC2626;
+
+  /* Chip colors */
+  --chip-llm: #DBEAFE;
+  --chip-llm-text: #1E40AF;
+  --chip-rag: #D1FAE5;
+  --chip-rag-text: #065F46;
+  --chip-calc: #FEF3C7;
+  --chip-calc-text: #92400E;
+  --chip-table: #EDE9FE;
+  --chip-table-text: #5B21B6;
+  --chip-db: #FFE4E6;
+  --chip-db-text: #9F1239;
+  --chip-image: #CCFBF1;
+  --chip-image-text: #115E59;
+
+  /* Typography */
+  --font-body: 'Noto Serif SC', Georgia, serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
+
+  /* Spacing */
+  --editor-padding-x: 120px;
+  --sidebar-width: 280px;
+  --panel-width: 320px;
+  --settings-width: 360px;
+
+  /* Transitions */
+  --transition-fast: 100ms ease;
+  --transition-normal: 200ms ease-out;
+  --transition-slow: 300ms ease;
+}

@@ -1,0 +1,117 @@
+@import "tailwindcss";
+@import "./styles/tokens.css";
+
+@layer base {
+  body {
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  * {
+    border-color: var(--border);
+  }
+}
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #D6D3D1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #A8A29E; }
+
+/* Monaco placeholder pill styles */
+.monaco-editor .placeholder-pill {
+  font-family: var(--font-mono) !important;
+  font-weight: 500 !important;
+  font-size: 0.82em !important;
+  letter-spacing: 0.02em !important;
+  border-bottom: 2px solid transparent !important;
+  padding: 0 2px !important;
+  text-decoration: none !important;
+}
+
+.monaco-editor .placeholder-pill-llm {
+  color: var(--chip-llm-text) !important;
+  border-bottom-color: var(--chip-llm-text) !important;
+  background: var(--chip-llm) !important;
+}
+.monaco-editor .placeholder-pill-rag {
+  color: var(--chip-rag-text) !important;
+  border-bottom-color: var(--chip-rag-text) !important;
+  background: var(--chip-rag) !important;
+}
+.monaco-editor .placeholder-pill-calc {
+  color: var(--chip-calc-text) !important;
+  border-bottom-color: var(--chip-calc-text) !important;
+  background: var(--chip-calc) !important;
+}
+.monaco-editor .placeholder-pill-table {
+  color: var(--chip-table-text) !important;
+  border-bottom-color: var(--chip-table-text) !important;
+  background: var(--chip-table) !important;
+}
+.monaco-editor .placeholder-pill-db {
+  color: var(--chip-db-text) !important;
+  border-bottom-color: var(--chip-db-text) !important;
+  background: var(--chip-db) !important;
+}
+.monaco-editor .placeholder-pill-image {
+  color: var(--chip-image-text) !important;
+  border-bottom-color: var(--chip-image-text) !important;
+  background: var(--chip-image) !important;
+}
+.monaco-editor .placeholder-pill-unconfigured {
+  color: var(--text-muted) !important;
+  border-bottom-color: var(--text-muted) !important;
+}
+
+/* Preview prose */
+.prose-report {
+  font-family: var(--font-body);
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 2rem;
+  line-height: 1.8;
+  font-size: 16px;
+}
+.prose-report h1, .prose-report h2, .prose-report h3 {
+  font-family: var(--font-body);
+  font-weight: 600;
+  margin-top: 1.5em;
+  margin-bottom: 0.5em;
+}
+.prose-report h1 { font-size: 1.8em; }
+.prose-report h2 { font-size: 1.4em; }
+.prose-report h3 { font-size: 1.2em; }
+.prose-report p { margin-bottom: 1em; }
+.prose-report table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1em 0;
+}
+.prose-report th, .prose-report td {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  text-align: left;
+}
+.prose-report th {
+  background: var(--surface-hover);
+  font-weight: 600;
+}
+.prose-report code {
+  font-family: var(--font-mono);
+  background: var(--surface-hover);
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-size: 0.9em;
+}
+
+/* Slide panel transitions */
+.slide-panel {
+  transition: transform var(--transition-normal);
+}
