@@ -3,61 +3,84 @@ from __future__ import annotations
 
 from typing import Any
 
-from report_agent.core.security import validate_select_query
 from report_agent.exceptions import ReportGenerationError
 from report_agent.fillers.base import BaseFiller
 from report_agent.fillers.registry import register_filler
+from report_agent.fillers.schema import FieldSchema
 
 
 @register_filler("table")
 class TableFiller(BaseFiller):
     """Load data and render it as a Markdown table."""
 
+    META = {
+        "label": "表格",
+        "description": "将数据渲染为 Markdown 表格",
+        "color": "#60A5FA",
+    }
+
+    SCHEMA = [
+        FieldSchema(
+            name="source",
+            field_type="string",
+            label="数据源",
+            placeholder="data.csv 或 {% upstream_name %}",
+        ),
+        FieldSchema(
+            name="source_type",
+            field_type="select",
+            label="数据源类型",
+            default="csv",
+            options=[
+                {"value": "csv", "label": "CSV"},
+                {"value": "excel", "label": "Excel"},
+                {"value": "sql", "label": "SQL"},
+                {"value": "ref", "label": "引用上游占位符"},
+            ],
+        ),
+        FieldSchema(
+            name="columns",
+            field_type="list",
+            label="筛选列",
+            description="只显示指定列（留空显示全部）",
+        ),
+        FieldSchema(
+            name="max_rows",
+            field_type="number",
+            label="最大行数",
+            default=100,
+        ),
+        FieldSchema(
+            name="connection_string",
+            field_type="string",
+            label="连接字符串",
+            placeholder="SQL 数据源时使用",
+        ),
+        FieldSchema(
+            name="sql_query",
+            field_type="text",
+            label="SQL 查询",
+            placeholder="SELECT * FROM table",
+        ),
+    ]
+
     async def fill(self, name: str, config: dict) -> str:
-        source = config.get("source", "")
-        source_type = config.get("source_type", "")
-        columns = config.get("columns")  # optional list of column names
+        columns = config.get("columns")
         max_rows = config.get("max_rows", 100)
-        sql_query = config.get("sql_query", "")
-        connection_string = config.get("connection_string", "")
 
         if self.generator.mock_mode:
-            return f"[MOCK TABLE] {source or 'upstream'}"
+            return f"[MOCK TABLE] {config.get('source', 'upstream')}"
 
         import pandas as pd
-        from sqlalchemy import create_engine, text
 
-        # Load data
-        if source_type == "sql":
-            if not connection_string:
-                raise ReportGenerationError("table sql 类型缺少 'connection_string'")
-            if not sql_query:
-                raise ReportGenerationError("table sql 类型缺少 'sql_query'")
-            validate_select_query(sql_query)
-            engine = create_engine(connection_string)
-            try:
-                df = pd.read_sql(text(sql_query), engine)
-            finally:
-                engine.dispose()
-        elif source:
-            if source_type == "csv" or source.lower().endswith(".csv"):
-                df = pd.read_csv(source)
-            elif source_type in ("excel", "xlsx") or source.lower().endswith(
-                (".xlsx", ".xls")
-            ):
-                df = pd.read_excel(source)
-            else:
-                df = pd.read_csv(source)
-        elif name in self.generator._results:
-            # upstream result — try to interpret as DataFrame or convert
-            upstream = self.generator._results[name]
-            if isinstance(upstream, pd.DataFrame):
-                df = upstream
-            else:
-                df = pd.DataFrame(upstream)
-        else:
+        df = self.resolve_data_source(config, name)
+        if df is None:
             raise ReportGenerationError(
-                "table 类型需要 'source'/'source_type' 配置或上游 DataFrame 结果"
+                "table 类型需要 'source' 配置或上游 DataFrame 结果"
+            )
+        if not isinstance(df, pd.DataFrame):
+            raise ReportGenerationError(
+                f"table 需要 DataFrame，但得到 {type(df).__name__}"
             )
 
         if columns:

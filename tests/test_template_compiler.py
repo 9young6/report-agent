@@ -21,6 +21,7 @@ def test_compile_inline_llm_placeholder():
         "prompt": "Write summary",
         "system_prompt": "Formal",
         "max_prompt_length": 10000,
+        "context_mode": "none",
     }
     assert result.bindings["summary"]["block"] is None
 
@@ -103,9 +104,9 @@ def test_compile_reports_invalid_yaml_unknown_type_and_missing_field():
     assert invalid_yaml.has_errors is True
     assert any("YAML" in message for message in _messages(invalid_yaml, "error"))
 
-    unknown_type = compiler.compile('{% chart type="calc" expression="1+1" %}\n')
+    unknown_type = compiler.compile('{% chart type="weather" city="北京" %}\n')
     assert unknown_type.has_errors is True
-    assert any("calc" in message for message in _messages(unknown_type, "error"))
+    assert any("weather" in message for message in _messages(unknown_type, "error"))
 
     missing_field = compiler.compile('{% context type="rag" dataset_id="industry" %}\n')
     assert missing_field.has_errors is True

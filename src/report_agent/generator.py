@@ -11,6 +11,7 @@ from report_agent.core.exporter import MarkdownExporter
 from report_agent.core.parser import TemplateParser
 from report_agent.core.template_compiler import TemplateCompiler
 from report_agent.exceptions import ReportGenerationError
+from report_agent.fillers.result import FillerResult
 
 # Trigger built-in filler registration on import
 from report_agent import fillers  # noqa: F401
@@ -43,7 +44,7 @@ class ReportGenerator:
         self.mock_mode = mock_mode
         self.dry_run = dry_run
         self.font_name = font_name
-        self._results: dict[str, Any] = {}
+        self._results: dict[str, FillerResult] = {}
         self._filler_instances: dict[str, Any] = {}
 
     @classmethod
@@ -95,6 +96,7 @@ class ReportGenerator:
             template_text = template_path.read_text(encoding="utf-8")
         else:
             template_text = str(template)
+        self._template_text = template_text
 
         config_fillings: dict[str, dict[str, Any]] = {}
         if config_path is not None:
@@ -158,7 +160,7 @@ class ReportGenerator:
                     "after": ph.context_after,
                 }
             try:
-                result = await self._fill(name, cfg)
+                raw_result = await self._fill(name, cfg)
             except ReportGenerationError:
                 raise
             except Exception as exc:
@@ -166,15 +168,22 @@ class ReportGenerator:
                     f"填充占位符 '{name}' 失败: {exc}\n"
                     f"配置: {cfg}"
                 ) from exc
-            self._results[name] = result
+            if isinstance(raw_result, FillerResult):
+                self._results[name] = raw_result
+            else:
+                self._results[name] = FillerResult(
+                    value=raw_result,
+                    mime_type="text/markdown",
+                    meta={},
+                )
             if self.dry_run:
                 logging.getLogger("report_agent.generator").info(
-                    f"[dry_run] '{name}' => {str(result)[:200]}"
+                    f"[dry_run] '{name}' => {str(self._results[name])[:200]}"
                 )
 
         # Render
         rendered = parser.render(
-            {k: {"result": v} for k, v in self._results.items()}
+            {k: {"result": str(v)} for k, v in self._results.items()}
         )
 
         if self.dry_run:
@@ -190,7 +199,13 @@ class ReportGenerator:
 
     async def _fill(self, name: str, cfg: dict[str, Any]) -> str:
         """Fill a single placeholder using the registered filler."""
-        ftype = cfg.get("type", "llm")
+        ftype = cfg.get("type")
+        if not ftype:
+            available = FillerRegistry.list()
+            raise ReportGenerationError(
+                f"占位符 '{name}' 尚未配置 filler type。"
+                f" 当前可用类型: {available}"
+            )
 
         if ftype not in self._filler_instances:
             self._filler_instances[ftype] = FillerRegistry.create(ftype, self)

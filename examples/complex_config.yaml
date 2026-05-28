@@ -1,0 +1,78 @@
+fillings:
+  executive_summary:
+    type: llm
+    prompt: "基于以下信息，撰写一段200字的执行摘要：公司营收增长15%，净利润增长22%，新客户增长30%，市场份额扩大至12%"
+    system_prompt: "你是一位资深财务分析师，擅长撰写简洁有力的执行摘要"
+
+  industry_trend:
+    type: rag
+    query: "2024年行业发展趋势和市场前景"
+    dataset_id: industry_reports
+    top_k: 5
+    post_process:
+      system_prompt: "根据检索结果，用中文撰写一段正式的行业趋势分析，控制在300字以内"
+
+  competitive_landscape:
+    type: llm
+    prompt: "分析当前市场竞争格局，列出主要竞争对手及其市场份额"
+    system_prompt: "你是一位战略咨询顾问"
+
+  financial_metrics:
+    type: calc
+    source: examples/data/finance.csv
+    source_type: csv
+    expression: "df['revenue'].sum()"
+
+  revenue_growth:
+    type: calc
+    source: examples/data/finance.csv
+    source_type: csv
+    expression: "(df['revenue'].iloc[-1] - df['revenue'].iloc[0]) / df['revenue'].iloc[0] * 100"
+
+  financial_table:
+    type: table
+    source: examples/data/finance.csv
+    source_type: csv
+    columns: [year, revenue, profit, growth_rate]
+    max_rows: 10
+
+  customer_stats:
+    type: db
+    connection_string: "sqlite:///examples/data/customers.db"
+    query: "SELECT region, COUNT(*) as customer_count, AVG(annual_value) as avg_value FROM customers GROUP BY region"
+    output_format: markdown
+
+  customer_table:
+    type: db
+    connection_string: "sqlite:///examples/data/customers.db"
+    query: "SELECT name, region, annual_value, join_date FROM customers ORDER BY annual_value DESC LIMIT 10"
+    output_format: markdown
+
+  revenue_chart:
+    type: image
+    source: "https://example.com/charts/revenue_trend.png"
+    alt: "营收增长趋势图"
+    width: "6.0"
+
+  market_share_chart:
+    type: image
+    source: "https://example.com/charts/market_share.png"
+    alt: "市场份额分布图"
+    width: "5.0"
+
+  risk_assessment:
+    type: llm
+    prompt: "基于营收波动和客户集中度，评估当前业务风险"
+    system_prompt: "你是一位风险管理专家"
+
+  conclusion:
+    type: llm
+    prompt: "综合以上所有分析，给出3条具体的经营建议"
+    system_prompt: "你是一位CEO战略顾问"
+
+# 批量生成配置
+batch:
+  params:
+    company: ["科技公司A", "科技公司B"]
+    department: ["财务部", "战略部"]
+  output_pattern: "report_{{company}}_{{department}}.docx"

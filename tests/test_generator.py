@@ -72,6 +72,21 @@ async def test_missing_placeholder_raises(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_unconfigured_placeholder_type_raises_clear_error(tmp_path):
+    gen = ReportGenerator(mock_mode=True)
+
+    with pytest.raises(ReportGenerationError) as exc_info:
+        await gen.generate(
+            template="{% summary %}",
+            output=tmp_path / "out.docx",
+            fillings={"summary": {"type": None}},
+        )
+
+    assert "summary" in str(exc_info.value)
+    assert "filler type" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
 async def test_extra_placeholder_warns(caplog, tmp_path):
     """Fillings has a placeholder not used in template."""
     gen = ReportGenerator(mock_mode=True)

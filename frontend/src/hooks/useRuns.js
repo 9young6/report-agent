@@ -23,6 +23,7 @@ export function useRuns() {
     }
     setRunning(true);
     try {
+      // Don't send mock_mode — the backend reads it from settings store
       const result = await api.createRun({
         mode,
         template: {

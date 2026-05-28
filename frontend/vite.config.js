@@ -17,6 +17,26 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api/, ''),
         },
+        '/runs': {
+          target: resolveApiProxyTarget(env),
+          changeOrigin: true,
+        },
+        '/templates': {
+          target: resolveApiProxyTarget(env),
+          changeOrigin: true,
+        },
+        '/fillers': {
+          target: resolveApiProxyTarget(env),
+          changeOrigin: true,
+        },
+        '/download': {
+          target: resolveApiProxyTarget(env),
+          changeOrigin: true,
+        },
+        '/health': {
+          target: resolveApiProxyTarget(env),
+          changeOrigin: true,
+        },
       },
     },
   }

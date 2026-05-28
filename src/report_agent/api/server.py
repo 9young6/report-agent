@@ -473,8 +473,7 @@ async def retry_run(
     try:
         from report_agent.services.run_service import retry_run as do_retry
         result = await do_retry(workbench, run_id)
-        status_code = 201 if result.get("status") == "succeeded" else 422
-        return JSONResponse(status_code=status_code, content=result)
+        return JSONResponse(status_code=201, content=result)
     except ReportGenerationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -513,8 +512,7 @@ async def create_run(
             fallback_config=req.config,
         )
 
-        status_code = 201 if result.get("status") == "succeeded" else 422
-        return JSONResponse(status_code=status_code, content=result)
+        return JSONResponse(status_code=201, content=result)
     except ReportGenerationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 

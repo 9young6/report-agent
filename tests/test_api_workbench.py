@@ -4,9 +4,9 @@ from __future__ import annotations
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from report_agent.api import server as server_module
 from report_agent.api.server import app
 from report_agent.core.workbench_store import WorkbenchStore
+from report_agent.services import deps as deps_module
 
 
 @pytest.fixture
@@ -15,7 +15,7 @@ def workbench(tmp_path, monkeypatch):
         db_path=tmp_path / "workbench.sqlite3",
         workspace_dir=tmp_path,
     )
-    monkeypatch.setattr(server_module, "workbench", bench)
+    monkeypatch.setattr(deps_module, "_workbench_instance", bench)
     return bench
 
 
@@ -247,6 +247,77 @@ async def test_runs_accept_inline_draft_template_for_dry_run(client):
 
 
 @pytest.mark.asyncio
+async def test_runs_use_request_config_as_profile_fallback(client):
+    response = await client.post(
+        "/runs",
+        json={
+            "mode": "dry_run",
+            "template": {
+                "name": "Fallback Config Draft",
+                "markdown_source": "# {{company}}\n\n{% summary %}",
+                "fillings": {
+                    "summary": {"type": "llm", "prompt": "Draft for {{company}}"},
+                },
+                "example_params": {"company": "Acme"},
+                "note": "uses request config fallback",
+            },
+            "profile_ids": [],
+            "input_params": {"company": "Acme"},
+            "config": {"mock_mode": True, "llm_model": "qwen-test"},
+        },
+    )
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["status"] == "succeeded"
+    assert "[MOCK LLM]" in data["rendered_markdown"]
+    assert data["profile_snapshot"] == []
+
+
+@pytest.mark.asyncio
+async def test_runs_reject_unconfigured_saved_template(client):
+    template = (
+        await client.post(
+            "/templates",
+            json={
+                "name": "Incomplete Template",
+                "markdown_source": "# {{company}}\n\n{% summary %}",
+                "fillings": {
+                    "summary": {"type": None},
+                },
+                "example_params": {"company": "Acme"},
+                "note": "saved but not configured",
+            },
+        )
+    ).json()
+
+    llm_profile = (
+        await client.post(
+            "/profiles",
+            json={
+                "name": "Mock LLM",
+                "type": "llm",
+                "config": {"mock_mode": True},
+            },
+        )
+    ).json()
+
+    response = await client.post(
+        "/runs",
+        json={
+            "mode": "dry_run",
+            "template_id": template["id"],
+            "profile_ids": [llm_profile["id"]],
+            "input_params": {"company": "Acme"},
+        },
+    )
+
+    assert response.status_code == 400
+    assert "missing a filler type" in response.json()["detail"]
+    assert "summary" in response.json()["detail"]
+
+
+@pytest.mark.asyncio
 async def test_runs_reject_high_risk_inline_values(client):
     llm_profile = (
         await client.post(
@@ -317,3 +388,35 @@ async def test_template_alias_endpoints_compile_and_analyze(client):
     assert analyzed.status_code == 200
     analyzed_data = analyzed.json()
     assert analyzed_data["fillings"]
+
+
+@pytest.mark.asyncio
+async def test_import_template_strips_utf8_bom(client):
+    markdown = "# 标题\n\n这里是正文。".encode("utf-8-sig")
+
+    response = await client.post(
+        "/import-template",
+        files={"file": ("bom-template.md", markdown, "text/markdown")},
+        data={"auto_analyze": "false"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["template"] == "# 标题\n\n这里是正文。"
+    assert data["fillings"] == {}
+
+
+@pytest.mark.asyncio
+async def test_import_template_accepts_gb18030_markdown(client):
+    markdown = "# 季度报告\n\n适配中文编码导入。".encode("gb18030")
+
+    response = await client.post(
+        "/import-template",
+        files={"file": ("gbk-template.md", markdown, "text/markdown")},
+        data={"auto_analyze": "false"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["template"] == "# 季度报告\n\n适配中文编码导入。"
+    assert data["fillings"] == {}

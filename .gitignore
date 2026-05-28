@@ -1,1 +1,14 @@
 .worktrees/
+.claude/
+.superpowers/
+.env
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+*.log
+reports/
+frontend/node_modules/
+frontend/dist/
+frontend/vite-*.log
+frontend/vite-*.err.log

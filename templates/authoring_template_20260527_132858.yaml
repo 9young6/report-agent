@@ -1,0 +1,3 @@
+template: '{% summary type="llm" prompt="from-template" %}'
+fillings: {}
+saved_at: '2026-05-27T13:28:58.742811'

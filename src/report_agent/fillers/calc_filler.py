@@ -5,15 +5,61 @@ from typing import Any
 
 from report_agent.clients.llm_client import LLMClient
 from report_agent.core.calc import safe_eval
-from report_agent.core.security import validate_select_query
 from report_agent.exceptions import ReportGenerationError
 from report_agent.fillers.base import BaseFiller
 from report_agent.fillers.registry import register_filler
+from report_agent.fillers.schema import FieldSchema
 
 
 @register_filler("calc")
 class CalcFiller(BaseFiller):
     """Evaluate a safe expression over a DataFrame or upstream inputs."""
+
+    META = {
+        "label": "计算",
+        "description": "执行安全表达式计算",
+        "color": "#FBBF24",
+    }
+
+    SCHEMA = [
+        FieldSchema(
+            name="source",
+            field_type="string",
+            label="数据源",
+            placeholder="data.csv 或 {% upstream_name %}",
+        ),
+        FieldSchema(
+            name="source_type",
+            field_type="select",
+            label="数据源类型",
+            default="csv",
+            options=[
+                {"value": "csv", "label": "CSV"},
+                {"value": "excel", "label": "Excel"},
+                {"value": "sql", "label": "SQL"},
+                {"value": "ref", "label": "引用上游占位符"},
+            ],
+        ),
+        FieldSchema(
+            name="expression",
+            field_type="text",
+            label="计算表达式",
+            required=True,
+            placeholder="df['amount'].sum()",
+        ),
+        FieldSchema(
+            name="connection_string",
+            field_type="string",
+            label="连接字符串",
+            placeholder="SQL 数据源时使用",
+        ),
+        FieldSchema(
+            name="sql_query",
+            field_type="text",
+            label="SQL 查询",
+            placeholder="SELECT * FROM table",
+        ),
+    ]
 
     async def fill(self, name: str, config: dict) -> str:
         source = config.get("source", "")
@@ -31,7 +77,6 @@ class CalcFiller(BaseFiller):
             return result
 
         import pandas as pd
-        from sqlalchemy import create_engine
 
         local_ns: dict[str, Any] = {
             "pd": pd,
@@ -43,31 +88,19 @@ class CalcFiller(BaseFiller):
             "round": round,
         }
 
-        if source:
-            if source_type == "csv" or source.lower().endswith(".csv"):
-                df = pd.read_csv(source)
-            elif source_type in ("excel", "xlsx") or source.lower().endswith(
-                (".xlsx", ".xls")
-            ):
-                df = pd.read_excel(source)
-            elif source_type == "sql":
-                connection_string = config.get("connection_string", "")
-                query = config.get("sql_query", "")
-                if not connection_string:
-                    raise ReportGenerationError("sql 类型缺少 'connection_string'")
-                if query:
-                    validate_select_query(query)
-                engine = create_engine(connection_string)
-                try:
-                    df = pd.read_sql(query, engine)
-                finally:
-                    engine.dispose()
-            else:
-                df = pd.read_csv(source)
+        df = self.resolve_data_source(config, name)
+        if df is not None:
+            if not isinstance(df, pd.DataFrame):
+                raise ReportGenerationError(
+                    f"calc 需要 DataFrame，但得到 {type(df).__name__}"
+                )
             local_ns["df"] = df
 
         for key, value in self.generator._results.items():
-            local_ns[key] = value
+            if hasattr(value, "value"):
+                local_ns[key] = value.value
+            else:
+                local_ns[key] = value
 
         try:
             result = safe_eval(expression, local_ns)
@@ -85,11 +118,10 @@ class CalcFiller(BaseFiller):
 
     async def _post_process(self, text: str, post: dict) -> str:
         system = post.get("system_prompt", "")
-        prompt = f"{system}\n\n{text}" if system else text
         async with LLMClient(
             base_url=self.generator.llm_endpoint,
             api_key=self.generator.llm_api_key,
             model=self.generator.llm_model,
             mock_mode=self.generator.mock_mode,
         ) as client:
-            return await client.chat(prompt, system=system)
+            return await client.chat(text, system=system)

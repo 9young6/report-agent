@@ -118,10 +118,36 @@ async def execute_run(
     fallback_config: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Execute a full run and return the result dict (for JSONResponse)."""
+    # Merge workbench settings as base, then overlay fallback_config
+    wb_settings = workbench.get_settings()
+    merged_config: dict[str, Any] = {}
+    if wb_settings.get("mock_mode"):
+        merged_config["mock_mode"] = True
+    for section in ("llm", "ragflow", "output"):
+        for key, val in (wb_settings.get(section) or {}).items():
+            # Map settings keys to generator kwargs
+            if section == "llm" and key == "endpoint":
+                merged_config["llm_endpoint"] = val
+            elif section == "llm" and key == "api_key":
+                merged_config["llm_api_key"] = val
+            elif section == "llm" and key == "model":
+                merged_config["llm_model"] = val
+            elif section == "ragflow" and key == "endpoint":
+                merged_config["ragflow_endpoint"] = val
+            elif section == "ragflow" and key == "api_key":
+                merged_config["ragflow_api_key"] = val
+            elif section == "output" and key == "output_dir":
+                output_dir = val
+            elif section == "output" and key == "font_name":
+                merged_config["font_name"] = val
+    # Fallback config from request takes precedence
+    if fallback_config:
+        merged_config.update(fallback_config)
+
     profiles = resolve_profiles(profile_ids, workbench=workbench)
     generator_config, output_dir = collect_generator_config(
         profiles,
-        fallback_config=fallback_config,
+        fallback_config=merged_config or None,
     )
 
     effective_fillings = merge_compiled_fillings(
