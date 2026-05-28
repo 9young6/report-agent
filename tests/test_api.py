@@ -60,7 +60,7 @@ async def test_create_app_serves_frontend_dist(tmp_path):
         asset = await client.get("/assets/app.js")
         settings = await client.get("/api/settings")
         templates = await client.get("/templates")
-        spa = await client.get("/editor")
+        spa = await client.get("/editor", headers={"accept": "text/html"})
         health = await client.get("/health")
 
     assert root.status_code == 200
@@ -70,6 +70,37 @@ async def test_create_app_serves_frontend_dist(tmp_path):
     assert templates.status_code == 200
     assert "id='app'" in spa.text
     assert health.status_code == 200
+
+
+@pytest.mark.asyncio
+async def test_create_app_does_not_serve_spa_for_api_miss(tmp_path):
+    dist_dir = tmp_path / "frontend-dist"
+    dist_dir.mkdir(parents=True)
+    (dist_dir / "index.html").write_text(
+        "<!doctype html><html><body><div id='app'></div></body></html>",
+        encoding="utf-8",
+    )
+
+    frontend_app = create_app(frontend_dist=dist_dir)
+
+    transport = ASGITransport(app=frontend_app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        api_miss = await client.get("/api/does-not-exist")
+        non_html_nav = await client.get(
+            "/does-not-exist",
+            headers={"accept": "application/json"},
+        )
+        html_nav = await client.get("/editor", headers={"accept": "text/html"})
+
+    assert api_miss.status_code == 404
+    assert api_miss.headers["content-type"].startswith("application/json")
+    assert "id='app'" not in api_miss.text
+
+    assert non_html_nav.status_code == 404
+    assert non_html_nav.headers["content-type"].startswith("application/json")
+
+    assert html_nav.status_code == 200
+    assert "id='app'" in html_nav.text
 
 
 @pytest.mark.asyncio

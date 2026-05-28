@@ -34,6 +34,20 @@ def _resolve_static_file(dist_dir: Path, request_path: str) -> Path | None:
     return None
 
 
+def _is_html_navigation_request(request: Request) -> bool:
+    accept = request.headers.get("accept", "")
+    return "text/html" in accept or "*/*" in accept
+
+
+def _should_serve_spa_index(request: Request) -> bool:
+    path = request.url.path
+    if path.startswith(("/api/", "/runs", "/templates", "/fillers", "/download", "/health")):
+        return False
+    if Path(path).suffix:
+        return False
+    return _is_html_navigation_request(request)
+
+
 def register_frontend(app: FastAPI, dist_dir: Path) -> None:
     index_file = dist_dir / "index.html"
     if not dist_dir.exists() or not index_file.exists():
@@ -51,7 +65,7 @@ def register_frontend(app: FastAPI, dist_dir: Path) -> None:
         if target is not None:
             return FileResponse(target)
 
-        if not Path(request.url.path).suffix:
+        if _should_serve_spa_index(request):
             return FileResponse(index_file)
 
         return await call_next(request)

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 import click
+import httpx
 
 
 def build_frontend_env(
@@ -18,8 +19,14 @@ def build_frontend_env(
     base_env: dict[str, str] | None = None,
 ) -> dict[str, str]:
     env = dict(base_env or os.environ)
-    env["VITE_API_PROXY_TARGET"] = f"http://{api_host}:{api_port}"
+    env["VITE_API_PROXY_TARGET"] = f"http://{_resolve_api_target_host(api_host)}:{api_port}"
     return env
+
+
+def _resolve_api_target_host(api_host: str) -> str:
+    if api_host in {"0.0.0.0", "::"}:
+        return "127.0.0.1"
+    return api_host
 
 
 def _start_process(command: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> subprocess.Popen:
@@ -36,6 +43,41 @@ def _wait_for_exit(processes: list[subprocess.Popen]) -> subprocess.Popen:
             if proc.poll() is not None:
                 return proc
         time.sleep(0.1)
+
+
+def _wait_for_backend_ready(
+    process: subprocess.Popen,
+    *,
+    api_host: str,
+    api_port: int,
+    timeout_seconds: float = 10.0,
+    poll_interval: float = 0.1,
+) -> None:
+    target_host = _resolve_api_target_host(api_host)
+    deadline = time.monotonic() + timeout_seconds
+    url = f"http://{target_host}:{api_port}/health"
+    last_error = None
+
+    while time.monotonic() < deadline:
+        exit_code = process.poll()
+        if exit_code is not None:
+            raise click.ClickException(f"backend dev server exited with code {exit_code}.")
+
+        try:
+            response = httpx.get(url, timeout=1.0)
+            if response.status_code == 200:
+                return
+            last_error = click.ClickException(
+                f"backend dev server health check returned {response.status_code}."
+            )
+        except httpx.HTTPError as exc:
+            last_error = exc
+
+        time.sleep(poll_interval)
+
+    raise click.ClickException(
+        f"backend dev server did not become ready at {url} within {timeout_seconds:.1f}s."
+    ) from last_error
 
 
 def run_dev_servers(
@@ -82,6 +124,11 @@ def run_dev_servers(
     backend_proc = _start_process(backend_cmd, cwd=repo_root)
     frontend_proc = None
     try:
+        _wait_for_backend_ready(
+            backend_proc,
+            api_host=api_host,
+            api_port=api_port,
+        )
         frontend_proc = _start_process(frontend_cmd, cwd=repo_root / "frontend", env=frontend_env)
         exited = _wait_for_exit([backend_proc, frontend_proc])
         exit_code = exited.wait()
