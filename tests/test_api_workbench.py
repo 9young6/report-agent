@@ -391,6 +391,122 @@ async def test_template_alias_endpoints_compile_and_analyze(client):
 
 
 @pytest.mark.asyncio
+async def test_validate_endpoint_reports_missing_type_and_output_dir(client):
+    response = await client.post(
+        "/api/validate",
+        json={
+            "mode": "generate",
+            "template": {
+                "name": "Validation Draft",
+                "markdown_source": "# Report\n\n{% summary %}",
+                "fillings": {"summary": {}},
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is False
+    codes = {item["code"] for item in data["checks"]}
+    assert "missing-filler-type" in codes
+    assert "missing-output-dir" in codes
+    assert any(item["name"] == "summary" for item in data["checks"] if item["code"] == "missing-filler-type")
+
+
+@pytest.mark.asyncio
+async def test_validate_endpoint_uses_settings_and_mock_mode_for_dry_run(client, workbench):
+    workbench.update_settings(
+        {
+            "llm": {"model": "qwen-plus"},
+            "mock_mode": True,
+        }
+    )
+
+    response = await client.post(
+        "/api/validate",
+        json={
+            "mode": "dry_run",
+            "template": {
+                "name": "Validation Draft",
+                "markdown_source": "# Report\n\n{% summary %}",
+                "fillings": {
+                    "summary": {"type": "llm", "prompt": "Write summary for {{company}}"},
+                },
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is True
+    assert data["summary"]["mock_mode"] is True
+    assert data["summary"]["output_dir_required"] is False
+    assert data["compiled_fillings"]["summary"]["type"] == "llm"
+    assert data["checks"] == []
+
+
+@pytest.mark.asyncio
+async def test_validate_endpoint_exposes_compile_diagnostic_locations(client):
+    response = await client.post(
+        "/api/validate",
+        json={
+            "mode": "dry_run",
+            "template": {
+                "name": "Broken Draft",
+                "markdown_source": "{% summary type=\"llm\" %}\n\n```report-agent\nprompt: [oops\n```",
+                "fillings": {},
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is False
+    invalid_yaml = next(item for item in data["checks"] if item["code"] == "invalid-yaml")
+    assert invalid_yaml["location"]["line"] == 3
+    assert invalid_yaml["scope"] == "compile"
+
+
+@pytest.mark.asyncio
+async def test_analyze_suggestions_endpoint_returns_excerpt_and_positions(client):
+    response = await client.post(
+        "/api/analyze/suggestions",
+        json={
+            "template": (
+                "# Report\n\n"
+                "这是一段很长的说明文字，用来模拟一个应该被 AI 建议替换成占位符的段落。"
+                "它包含足够多的描述信息，因此建议接口应该返回一条建议。\n"
+            ),
+            "config": {"mock_mode": True},
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["suggestions"]) == 1
+    suggestion = data["suggestions"][0]
+    assert suggestion["name"] == "auto_para_0"
+    assert suggestion["type"] == "llm"
+    assert suggestion["start"] < suggestion["end"]
+    assert "说明文字" in suggestion["excerpt"]
+    assert suggestion["location"]["line"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_analyze_suggestions_endpoint_returns_empty_list_when_no_candidates(client):
+    response = await client.post(
+        "/api/analyze/suggestions",
+        json={
+            "template": "# Report\n\n- item one\n- item two\n",
+            "config": {"mock_mode": True},
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"suggestions": []}
+
+
+@pytest.mark.asyncio
 async def test_import_template_strips_utf8_bom(client):
     markdown = "# 标题\n\n这里是正文。".encode("utf-8-sig")
 

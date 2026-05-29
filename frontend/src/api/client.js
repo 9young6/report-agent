@@ -17,6 +17,8 @@ export const api = {
 
   // Tools
   analyze: (template, config) => http.post('/api/analyze', { template, config }).then(r => r.data),
+  analyzeSuggestions: (template, config) =>
+    http.post('/api/analyze/suggestions', { template, config }).then(r => r.data),
   analyzeUpload: (file, config) => {
     const fd = new FormData();
     fd.append('file', file);
@@ -26,6 +28,7 @@ export const api = {
     }).then(r => r.data);
   },
   compile: (template, config) => http.post('/api/compile', { template, config }).then(r => r.data),
+  validate: (mode, template) => http.post('/api/validate', { mode, template }).then(r => r.data),
 
   // Settings
   getSettings: () => http.get('/api/settings').then(r => r.data),

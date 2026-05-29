@@ -27,30 +27,18 @@ export default class ErrorBoundary extends Component {
           style={{ backgroundColor: '#F7F5F2', color: '#1C1917' }}
         >
           <AlertTriangle size={40} style={{ color: '#DC2626' }} />
-          <div
-            className="text-lg font-semibold"
-            style={{ fontFamily: "'Playfair Display', 'Noto Serif SC', Georgia, serif" }}
-          >
-            出错了
-          </div>
-          <div
-            className="max-w-md text-center text-sm"
-            style={{ color: '#78716C', fontFamily: "'JetBrains Mono', monospace" }}
-          >
-            {this.state.error?.message || '工作台发生未知错误'}
+          <div className="text-lg font-semibold">页面发生错误</div>
+          <div className="max-w-md text-center text-sm" style={{ color: '#78716C' }}>
+            {this.state.error?.message || '工作台渲染失败。'}
           </div>
           <button
             type="button"
             onClick={this.handleReload}
-            className="flex items-center gap-2 px-4 py-2 text-sm"
-            style={{
-              backgroundColor: '#B8860B',
-              color: '#F7F5F2',
-              fontFamily: "'JetBrains Mono', monospace",
-            }}
+            className="flex items-center gap-2 px-4 py-2 text-sm rounded-md"
+            style={{ backgroundColor: '#B8860B', color: '#F7F5F2' }}
           >
             <RotateCcw size={14} />
-            重新加载工作台
+            重新加载
           </button>
         </div>
       );

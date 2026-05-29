@@ -10,6 +10,9 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react()],
+    build: {
+      minify: 'esbuild',
+    },
     server: {
       proxy: {
         '/api': {

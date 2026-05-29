@@ -4,16 +4,21 @@ from __future__ import annotations
 import json
 from typing import Any, Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 
 from report_agent.exceptions import ReportGenerationError
-from report_agent.services.deps import get_compiler
+from report_agent.services.deps import get_compiler, get_workbench
 from report_agent.services.template_service import (
     analyze_template_response,
     compile_template_response,
     decode_markdown_upload,
 )
+from report_agent.services.workbench_service import (
+    build_suggestions,
+    build_validation_result,
+)
+from report_agent.core.workbench_store import WorkbenchStore
 
 router = APIRouter(prefix="/api", tags=["tools"])
 
@@ -25,6 +30,22 @@ class AnalyzeRequest(BaseModel):
 
 class CompileRequest(BaseModel):
     template: str = Field(..., description="Markdown template text")
+    config: Optional[dict[str, Any]] = None
+
+
+class ValidateTemplatePayload(BaseModel):
+    name: str = "Draft Template"
+    markdown_source: str
+    fillings: dict[str, dict[str, Any]] = Field(default_factory=dict)
+
+
+class ValidateRequest(BaseModel):
+    mode: str = Field(..., description="dry_run or generate")
+    template: ValidateTemplatePayload
+
+
+class SuggestionRequest(BaseModel):
+    template: str = Field(..., description="Markdown text to analyze for suggestions")
     config: Optional[dict[str, Any]] = None
 
 
@@ -57,5 +78,29 @@ async def analyze_upload(
 async def compile_template(req: CompileRequest) -> dict[str, Any]:
     try:
         return compile_template_response(req.template, req.config, compiler=get_compiler())
+    except ReportGenerationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/validate")
+async def validate_template(
+    req: ValidateRequest,
+    workbench: WorkbenchStore = Depends(get_workbench),
+) -> dict[str, Any]:
+    try:
+        return build_validation_result(
+            mode=req.mode,
+            template=req.template.model_dump(),
+            workbench=workbench,
+            compiler=get_compiler(),
+        )
+    except ReportGenerationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/analyze/suggestions")
+async def analyze_suggestions(req: SuggestionRequest) -> dict[str, Any]:
+    try:
+        return {"suggestions": await build_suggestions(template=req.template, config=req.config)}
     except ReportGenerationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

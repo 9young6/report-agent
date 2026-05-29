@@ -10,24 +10,41 @@ export function useAnalyze() {
     setAnalyzing(true);
     try {
       const result = isFile
-        ? await api.analyzeUpload(input)
-        : await api.analyze(input);
+        ? await api.analyzeUpload(input, { mock_mode: true })
+        : await api.analyze(input, { mock_mode: true });
       dispatch({
-        type: 'SET_TEMPLATE',
+        type: 'LOAD_TEMPLATE',
         payload: {
+          id: null,
+          name: '导入模板',
           content: result.template,
           fillings: result.fillings || {},
         },
       });
-      addToast('分析完成');
+      addToast('导入并分析完成。', 'success');
       return result;
     } catch (err) {
-      addToast('分析失败: ' + (err.message || '未知错误'), 'error');
+      addToast(`分析失败：${err.message || '未知错误'}`, 'error');
       return null;
     } finally {
       setAnalyzing(false);
     }
-  }, [dispatch, addToast]);
+  }, [addToast, dispatch]);
 
-  return { analyze, analyzing };
+  const analyzeSuggestions = useCallback(async (template, config = {}) => {
+    setAnalyzing(true);
+    try {
+      const result = await api.analyzeSuggestions(template, config);
+      dispatch({ type: 'SET_AI_SUGGESTIONS', payload: result.suggestions || [] });
+      addToast('已生成 AI 扫描建议。', 'success');
+      return result.suggestions || [];
+    } catch (err) {
+      addToast(`AI 扫描失败：${err.message || '未知错误'}`, 'error');
+      return [];
+    } finally {
+      setAnalyzing(false);
+    }
+  }, [addToast, dispatch]);
+
+  return { analyze, analyzeSuggestions, analyzing };
 }

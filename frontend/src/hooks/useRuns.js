@@ -8,45 +8,78 @@ export function useRuns() {
 
   const refreshRuns = useCallback(async () => {
     try {
-      const runs = await api.listRuns();
-      dispatch({ type: 'SET_RUNS', payload: runs });
+      dispatch({ type: 'SET_RUNS', payload: await api.listRuns() });
     } catch (err) {
       console.error('Failed to load runs:', err);
     }
   }, [dispatch]);
 
-  const executeRun = useCallback(async (mode = 'dry_run') => {
+  const executeDraftRun = useCallback(async () => {
     const { template } = state;
     if (!template.content.trim()) {
-      addToast('请先编写模板内容', 'error');
+      addToast('请先填写模板内容。', 'error');
       return null;
     }
     setRunning(true);
     try {
-      // Don't send mock_mode — the backend reads it from settings store
       const result = await api.createRun({
-        mode,
+        mode: 'dry_run',
         template: {
-          name: template.name || 'Untitled',
+          name: template.name || '未命名模板',
           markdown_source: template.content,
-          fillings: template.fillings,
+          fillings: template.fillings || {},
         },
       });
       dispatch({ type: 'SET_CURRENT_RUN', payload: result });
+      dispatch({ type: 'SET_PREVIEW_SOURCE', payload: 'run' });
       await refreshRuns();
       if (result.status === 'succeeded') {
-        addToast(mode === 'dry_run' ? '试运行完成' : '报告已生成');
-      } else if (result.status === 'failed') {
-        addToast('运行失败: ' + (result.error_summary || '未知错误'), 'error');
+        addToast('试运行完成。', 'success');
+      } else {
+        addToast(`试运行失败：${result.error_summary || '未知错误'}`, 'error');
       }
       return result;
     } catch (err) {
-      addToast('运行失败: ' + (err.message || '未知错误'), 'error');
+      addToast(`试运行失败：${err.message || '未知错误'}`, 'error');
       return null;
     } finally {
       setRunning(false);
     }
-  }, [state, dispatch, addToast, refreshRuns]);
+  }, [addToast, dispatch, refreshRuns, state]);
 
-  return { runs: state.runs, running, executeRun, refreshRuns };
+  const executeGenerateRun = useCallback(async (templateId) => {
+    if (!templateId) {
+      addToast('生成 DOCX 前需要先保存模板。', 'error');
+      return null;
+    }
+
+    setRunning(true);
+    try {
+      const result = await api.createRun({
+        mode: 'generate',
+        template_id: templateId,
+      });
+      dispatch({ type: 'SET_CURRENT_RUN', payload: result });
+      await refreshRuns();
+      if (result.status === 'succeeded') {
+        addToast('DOCX 已生成。', 'success');
+      } else {
+        addToast(`生成失败：${result.error_summary || '未知错误'}`, 'error');
+      }
+      return result;
+    } catch (err) {
+      addToast(`生成失败：${err.message || '未知错误'}`, 'error');
+      return null;
+    } finally {
+      setRunning(false);
+    }
+  }, [addToast, dispatch, refreshRuns]);
+
+  return {
+    runs: state.runs,
+    running,
+    refreshRuns,
+    executeDraftRun,
+    executeGenerateRun,
+  };
 }

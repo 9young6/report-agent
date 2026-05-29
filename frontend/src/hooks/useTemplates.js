@@ -1,4 +1,4 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback, useState } from 'react';
 import { api } from '../api/client';
 import { useWorkbench } from './useWorkbench';
 
@@ -9,83 +9,102 @@ export function useTemplates() {
 
   const refreshTemplates = useCallback(async () => {
     try {
-      const list = await api.listTemplates();
-      setTemplates(list);
+      setTemplates(await api.listTemplates());
     } catch (err) {
       console.error('Failed to load templates:', err);
     }
   }, []);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { refreshTemplates(); }, [refreshTemplates]);
 
   const loadTemplate = useCallback(async (id) => {
     setLoading(true);
     try {
       const record = await api.getTemplate(id);
       dispatch({
-        type: 'SET_TEMPLATE',
+        type: 'LOAD_TEMPLATE',
         payload: {
-          content: record.markdown_source,
-          name: record.name,
-          fillings: record.fillings || {},
           id: record.id,
+          name: record.name,
+          content: record.markdown_source,
+          fillings: record.fillings || {},
+          lastSavedAt: record.updated_at || record.created_at || null,
         },
       });
-      dispatch({ type: 'SET_TEMPLATE_CLEAN' });
     } catch (err) {
-      addToast('加载模板失败: ' + (err.message || '未知错误'), 'error');
+      addToast(`加载模板失败：${err.message || '未知错误'}`, 'error');
     } finally {
       setLoading(false);
     }
-  }, [dispatch, addToast]);
+  }, [addToast, dispatch]);
 
   const saveTemplate = useCallback(async () => {
     const { template } = state;
     if (!template.content.trim()) {
-      addToast('模板内容不能为空', 'error');
-      return;
+      addToast('模板内容不能为空。', 'error');
+      return null;
     }
+
     setLoading(true);
     try {
       const payload = {
-        name: template.name || 'Untitled',
+        name: template.name || '未命名模板',
         markdown_source: template.content,
-        fillings: template.fillings,
+        fillings: template.fillings || {},
       };
-      if (template.id) {
-        await api.updateTemplate(template.id, payload);
-        addToast('模板已更新');
-      } else {
-        const created = await api.createTemplate(payload);
-        dispatch({ type: 'SET_TEMPLATE', payload: { id: created.id } });
-        addToast('模板已保存');
-      }
-      dispatch({ type: 'SET_TEMPLATE_CLEAN' });
+      const record = template.id
+        ? await api.updateTemplate(template.id, payload)
+        : await api.createTemplate(payload);
+
+      dispatch({
+        type: 'LOAD_TEMPLATE',
+        payload: {
+          id: record.id,
+          name: record.name,
+          content: record.markdown_source,
+          fillings: record.fillings || {},
+          lastSavedAt: record.updated_at || record.created_at || null,
+        },
+      });
+      addToast(template.id ? '模板已保存。' : '模板已创建。', 'success');
       await refreshTemplates();
+      return record;
     } catch (err) {
-      addToast('保存失败: ' + (err.message || '未知错误'), 'error');
+      addToast(`保存失败：${err.message || '未知错误'}`, 'error');
+      return null;
     } finally {
       setLoading(false);
     }
-  }, [state, dispatch, addToast, refreshTemplates]);
+  }, [addToast, dispatch, refreshTemplates, state]);
 
   const deleteTemplate = useCallback(async (id) => {
     try {
       await api.deleteTemplate(id);
       await refreshTemplates();
-      addToast('模板已删除');
-    } catch {
-      addToast('删除失败', 'error');
+      addToast('模板已删除。', 'success');
+    } catch (err) {
+      addToast(`删除失败：${err.message || '未知错误'}`, 'error');
     }
-  }, [refreshTemplates, addToast]);
+  }, [addToast, refreshTemplates]);
 
   const newTemplate = useCallback(() => {
     dispatch({
-      type: 'SET_TEMPLATE',
-      payload: { content: '', name: 'Untitled', fillings: {}, id: null },
+      type: 'LOAD_TEMPLATE',
+      payload: {
+        id: null,
+        name: '未命名模板',
+        content: '',
+        fillings: {},
+        lastSavedAt: null,
+      },
     });
   }, [dispatch]);
 
-  return { templates, loading, loadTemplate, saveTemplate, deleteTemplate, newTemplate, refreshTemplates };
+  return {
+    templates,
+    loading,
+    refreshTemplates,
+    loadTemplate,
+    saveTemplate,
+    deleteTemplate,
+    newTemplate,
+  };
 }

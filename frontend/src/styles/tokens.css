@@ -30,7 +30,7 @@
   --chip-image-text: #115E59;
 
   /* Typography */
-  --font-body: 'Noto Serif SC', Georgia, serif;
+  --font-body: 'Source Han Serif SC', 'Songti SC', 'SimSun', Georgia, serif;
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
 

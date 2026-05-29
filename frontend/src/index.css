@@ -69,6 +69,10 @@
   color: var(--text-muted) !important;
   border-bottom-color: var(--text-muted) !important;
 }
+.monaco-editor .placeholder-pill-selected {
+  outline: 1px solid var(--accent) !important;
+  border-radius: 4px !important;
+}
 
 /* Preview prose */
 .prose-report {
@@ -109,6 +113,15 @@
   padding: 2px 6px;
   border-radius: 3px;
   font-size: 0.9em;
+}
+
+.a4-preview {
+  min-height: 100%;
+  max-width: 794px;
+  margin: 0 auto;
+  padding: 40px 52px 56px;
+  background: #fff;
+  box-sizing: border-box;
 }
 
 /* Slide panel transitions */
