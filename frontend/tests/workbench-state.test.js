@@ -18,6 +18,8 @@ const {
   selectProfilesByType,
   applyRunCompletion,
   applyRunSelection,
+  setEditorSourceMode,
+  selectPlaceholderByName,
 } = workbenchStateModule;
 
 function buildDraft(overrides = {}) {
@@ -240,4 +242,31 @@ test('successful dry runs auto-open the preview dock', () => {
   assert.equal(next.dock.isOpen, true);
   assert.equal(next.dock.previewMarkdown, '# Acme');
   assert.equal(next.rightPanelTab, RUN_HISTORY_TAB);
+});
+
+test('setEditorSourceMode toggles editor mode without disturbing the draft', () => {
+  assert.equal(typeof setEditorSourceMode, 'function');
+
+  const state = createWorkbenchState({
+    draft: buildDraft(),
+    editor: { sourceMode: false },
+  });
+
+  const next = setEditorSourceMode(state, true);
+
+  assert.equal(next.editor.sourceMode, true);
+  assert.equal(next.draft.name, 'Quarterly Report');
+});
+
+test('selectPlaceholderByName stores the active placeholder for chip selection', () => {
+  assert.equal(typeof selectPlaceholderByName, 'function');
+
+  const state = createWorkbenchState({
+    activePlaceholder: null,
+  });
+
+  const next = selectPlaceholderByName(state, 'summary');
+
+  assert.equal(next.activePlaceholder, 'summary');
+  assert.equal(next.rightPanelTab, TEMPLATE_TAB);
 });

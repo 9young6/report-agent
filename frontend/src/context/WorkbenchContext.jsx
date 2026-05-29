@@ -27,7 +27,9 @@ const initialState = {
     sidebar: false,
     panel: null,
     importDialog: false,
+    sourceMode: false,
     selectedPlaceholder: null,
+    selectedPlaceholderRange: null,
     inspectorTab: 'preview',
     validationResult: null,
     aiSuggestions: [],
@@ -51,10 +53,11 @@ function resetDerivedUi(ui, patch = {}) {
 function reducer(state, action) {
   switch (action.type) {
     case 'SET_TEMPLATE': {
+      const clearSelectionRange = Object.prototype.hasOwnProperty.call(action.payload || {}, 'content');
       return {
         ...state,
         template: { ...state.template, ...action.payload, dirty: true },
-        ui: resetDerivedUi(state.ui),
+        ui: resetDerivedUi(state.ui, clearSelectionRange ? { selectedPlaceholderRange: null } : {}),
       };
     }
     case 'SET_TEMPLATE_CLEAN':
@@ -79,7 +82,9 @@ function reducer(state, action) {
         },
         ui: {
           ...state.ui,
+          sourceMode: false,
           selectedPlaceholder: null,
+          selectedPlaceholderRange: null,
           validationResult: null,
           aiSuggestions: [],
           ignoredSuggestionIds: [],
@@ -106,8 +111,25 @@ function reducer(state, action) {
       return { ...state, ui: { ...state.ui, sidebar: !state.ui.sidebar } };
     case 'SET_PANEL':
       return { ...state, ui: { ...state.ui, panel: action.payload } };
+    case 'SET_EDITOR_SOURCE_MODE':
+      return { ...state, ui: { ...state.ui, sourceMode: Boolean(action.payload) } };
     case 'SET_SELECTED_PLACEHOLDER':
-      return { ...state, ui: { ...state.ui, selectedPlaceholder: action.payload } };
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          selectedPlaceholder: action.payload,
+          selectedPlaceholderRange: null,
+        },
+      };
+    case 'SET_SELECTED_PLACEHOLDER_RANGE':
+      return {
+        ...state,
+        ui: {
+          ...state.ui,
+          selectedPlaceholderRange: action.payload,
+        },
+      };
     case 'TOGGLE_IMPORT_DIALOG':
       return { ...state, ui: { ...state.ui, importDialog: !state.ui.importDialog } };
     case 'SET_INSPECTOR_TAB':

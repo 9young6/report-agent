@@ -35,6 +35,13 @@
   text-decoration: none !important;
 }
 
+.monaco-editor .placeholder-chip {
+  border-radius: 999px !important;
+  padding: 1px 8px !important;
+  border-bottom-width: 0 !important;
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.06);
+}
+
 .monaco-editor .placeholder-pill-llm {
   color: var(--chip-llm-text) !important;
   border-bottom-color: var(--chip-llm-text) !important;
@@ -72,6 +79,40 @@
 .monaco-editor .placeholder-pill-selected {
   outline: 1px solid var(--accent) !important;
   border-radius: 4px !important;
+}
+
+.placeholder-popover {
+  position: absolute;
+  z-index: 30;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+  padding: 14px;
+}
+
+.monaco-editor .placeholder-chip:hover {
+  box-shadow: inset 0 -1px 0 rgba(0,0,0,0.12);
+}
+
+.monaco-editor .placeholder-chip-unconfigured {
+  background: rgba(148, 163, 184, 0.12) !important;
+  color: var(--text-secondary) !important;
+}
+
+.monaco-editor .placeholder-chip-pending {
+  background: rgba(217, 119, 6, 0.12) !important;
+  color: var(--warning) !important;
+}
+
+.monaco-editor .placeholder-chip-error {
+  background: rgba(220, 38, 38, 0.12) !important;
+  color: var(--error) !important;
+}
+
+.monaco-editor .placeholder-chip-passed {
+  background: rgba(22, 163, 74, 0.12) !important;
+  color: var(--success) !important;
 }
 
 /* Preview prose */

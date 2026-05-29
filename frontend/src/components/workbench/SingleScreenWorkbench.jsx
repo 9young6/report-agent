@@ -140,6 +140,16 @@ export default function SingleScreenWorkbench() {
     });
   }
 
+  function handleQuickPlaceholderEdit(name, fieldName, value) {
+    updatePlaceholder(name, { [fieldName]: value });
+  }
+
+  function handleOpenFullPlaceholderConfig(name) {
+    dispatch({ type: 'SET_SELECTED_PLACEHOLDER', payload: name });
+    dispatch({ type: 'SET_SELECTED_PLACEHOLDER_RANGE', payload: null });
+    dispatch({ type: 'SET_INSPECTOR_TAB', payload: 'placeholders' });
+  }
+
   function updateFieldValue(name, field, rawValue) {
     let value = rawValue;
     if (field.type === 'number') {
@@ -313,6 +323,8 @@ export default function SingleScreenWorkbench() {
               <MarkdownEditor
                 onValidateRequest={() => runValidation('dry_run')}
                 onConvertSelection={handleConvertSelection}
+                onPlaceholderQuickEdit={handleQuickPlaceholderEdit}
+                onOpenFullConfig={handleOpenFullPlaceholderConfig}
               />
             </div>
           </section>
@@ -389,7 +401,7 @@ export default function SingleScreenWorkbench() {
                       schema={schemaMap.get(item.config.type)}
                       schemaLoading={schemaLoading}
                       selected={state.ui.selectedPlaceholder === item.name}
-                      onSelect={() => dispatch({ type: 'SET_SELECTED_PLACEHOLDER', payload: item.name })}
+                      onSelect={() => handleOpenFullPlaceholderConfig(item.name)}
                       onUpdateField={updateFieldValue}
                     />
                   ))}
