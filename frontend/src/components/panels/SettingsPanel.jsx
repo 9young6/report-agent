@@ -57,7 +57,7 @@ export default function SettingsPanel() {
               onChange={(e) => updateSettings({ mock_mode: e.target.checked })}
               className="rounded"
             />
-            Mock 模式（不调用外部服务）
+            Mock 模式
           </label>
         </section>
       </div>

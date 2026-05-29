@@ -1,6 +1,8 @@
 """Validation logic for templates, fillings, and profiles."""
 from __future__ import annotations
 
+from dataclasses import asdict, dataclass
+import json
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +20,19 @@ from .config_service import (
 from .deps import get_compiler, get_workbench
 
 
+@dataclass(frozen=True)
+class SuggestionItem:
+    id: str
+    name: str
+    type: str
+    reason: str
+    excerpt: str
+    start: int
+    end: int
+    location: dict[str, int]
+    config: dict[str, Any]
+
+
 def merge_compiled_fillings(
     markdown_source: str,
     fillings: dict[str, dict[str, Any]],
@@ -33,6 +48,92 @@ def merge_compiled_fillings(
     for name, config in fillings.items():
         effective[name] = dict(config)
     return effective
+
+
+def build_validation_result(
+    *,
+    mode: str,
+    template: dict[str, Any],
+    workbench: WorkbenchStore,
+    compiler: TemplateCompiler,
+) -> dict[str, Any]:
+    settings = workbench.get_settings()
+    compile_result = compiler.compile(
+        template.get("markdown_source", ""),
+        explicit_fillings=template.get("fillings", {}),
+    )
+    effective_fillings = {
+        name: dict(config)
+        for name, config in compile_result.compiled_fillings.items()
+    }
+    for name, config in (template.get("fillings") or {}).items():
+        effective_fillings[name] = dict(config)
+
+    checks: list[dict[str, Any]] = []
+    for diagnostic in compile_result.diagnostics:
+        checks.append(
+            {
+                "level": diagnostic.level,
+                "code": diagnostic.code,
+                "message": diagnostic.message,
+                "name": diagnostic.name,
+                "location": diagnostic.location,
+                "scope": "compile",
+            }
+        )
+
+    placeholders = TemplateParser(compile_result.compiled_template).parse()
+    placeholder_names = {item.node_id for item in placeholders}
+    bindings = compile_result.bindings
+
+    for name in sorted(placeholder_names):
+        config = effective_fillings.get(name, {})
+        if config.get("type"):
+            continue
+        checks.append(
+            {
+                "level": "error",
+                "code": "missing-filler-type",
+                "message": f"占位符 '{name}' 缺少 filler type。",
+                "name": name,
+                "location": (bindings.get(name) or {}).get("placeholder"),
+                "scope": "fillings",
+            }
+        )
+
+    mock_mode = bool(settings.get("mock_mode"))
+    output_dir = (settings.get("output") or {}).get("output_dir")
+    if mode == "generate" and not output_dir:
+        checks.append(
+            {
+                "level": "error",
+                "code": "missing-output-dir",
+                "message": "生成 DOCX 前需要先设置输出目录。",
+                "scope": "settings",
+            }
+        )
+
+    used_types = {config.get("type") for config in effective_fillings.values() if config.get("type")}
+    summary = {
+        "mode": mode,
+        "mock_mode": mock_mode,
+        "output_dir_required": mode == "generate",
+        "output_dir_configured": bool(output_dir),
+        "fillers_used": sorted(used_types),
+        "checks": {
+            "error": sum(1 for item in checks if item["level"] == "error"),
+            "warning": sum(1 for item in checks if item["level"] == "warning"),
+        },
+    }
+    return {
+        "ok": not any(item["level"] == "error" for item in checks),
+        "compiled_template": compile_result.compiled_template,
+        "compiled_fillings": effective_fillings,
+        "bindings": bindings,
+        "diagnostics": [item.to_dict() for item in compile_result.diagnostics],
+        "checks": checks,
+        "summary": summary,
+    }
 
 
 def validate_runtime_fillings(

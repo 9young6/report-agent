@@ -1,80 +1,78 @@
 import { useRef, useCallback, useEffect } from 'react';
 import Editor from '@monaco-editor/react';
 import { useWorkbench } from '../../hooks/useWorkbench';
+import { extractPlaceholders } from '../../utils/parser';
+
+function buildDecorations(model, fillings, selectedPlaceholder) {
+  const content = model.getValue();
+  const placeholders = extractPlaceholders(content);
+  return placeholders.map(({ name, start, end }) => {
+    const startPos = model.getPositionAt(start);
+    const endPos = model.getPositionAt(end);
+    const fillingType = fillings?.[name]?.type;
+    const typeClass = fillingType ? `placeholder-pill-${fillingType}` : 'placeholder-pill-unconfigured';
+    const selectedClass = selectedPlaceholder === name ? ' placeholder-pill-selected' : '';
+    return {
+      range: {
+        startLineNumber: startPos.lineNumber,
+        startColumn: startPos.column,
+        endLineNumber: endPos.lineNumber,
+        endColumn: endPos.column,
+      },
+      options: {
+        inlineClassName: `placeholder-pill ${typeClass}${selectedClass}`,
+        hoverMessage: { value: `**${name}** (${fillingType || '未配置'})` },
+      },
+    };
+  });
+}
 
 export default function MarkdownEditor() {
   const { state, dispatch } = useWorkbench();
   const editorRef = useRef(null);
   const decorationsRef = useRef([]);
 
+  const applyDecorations = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const model = editor.getModel();
+    if (!model) return;
+    const decorations = buildDecorations(model, state.template.fillings, state.ui.selectedPlaceholder);
+    decorationsRef.current = editor.deltaDecorations(decorationsRef.current, decorations);
+  }, [state.template.fillings, state.ui.selectedPlaceholder]);
+
   const handleChange = useCallback((value) => {
     dispatch({ type: 'SET_TEMPLATE', payload: { content: value || '' } });
   }, [dispatch]);
 
-  // Apply placeholder decorations
-  const applyDecorations = useCallback((editor) => {
-    const model = editor.getModel();
-    if (!model) return;
-    const content = model.getValue();
-    const regex = /\{%\s*(\w+)(?:\s+[^}]*)?\s*%\}/g;
-    const newDecorations = [];
-    let match;
-    while ((match = regex.exec(content)) !== null) {
-      const startPos = model.getPositionAt(match.index);
-      const endPos = model.getPositionAt(match.index + match[0].length);
-      // Determine type from fillings config
-      const name = match[1];
-      const fillingType = state.template.fillings?.[name]?.type;
-      const typeClass = fillingType ? `placeholder-pill-${fillingType}` : 'placeholder-pill-unconfigured';
-      newDecorations.push({
-        range: {
-          startLineNumber: startPos.lineNumber,
-          startColumn: startPos.column,
-          endLineNumber: endPos.lineNumber,
-          endColumn: endPos.column,
-        },
-        options: {
-          inlineClassName: `placeholder-pill ${typeClass}`,
-          hoverMessage: { value: `**${name}** (${fillingType || '未配置'})` },
-        },
-      });
-    }
-    decorationsRef.current = editor.deltaDecorations(decorationsRef.current, newDecorations);
-  }, [state.template.fillings]);
-
   const handleEditorMount = useCallback((editor) => {
     editorRef.current = editor;
-
-    // Click handler for placeholder detection
-    editor.onMouseDown((e) => {
-      const position = e.target.position;
+    editor.onMouseDown((event) => {
+      const position = event.target.position;
       if (!position) return;
       const model = editor.getModel();
       if (!model) return;
       const line = model.getLineContent(position.lineNumber);
       const regex = /\{%\s*(\w+)(?:\s+[^}]*)?\s*%\}/g;
-      let m;
-      while ((m = regex.exec(line)) !== null) {
-        const startCol = m.index + 1;
-        const endCol = m.index + m[0].length + 1;
+      let match;
+      while ((match = regex.exec(line)) !== null) {
+        const startCol = match.index + 1;
+        const endCol = match.index + match[0].length + 1;
         if (position.column >= startCol && position.column <= endCol) {
-          dispatch({ type: 'SET_SELECTED_PLACEHOLDER', payload: m[1] });
+          dispatch({ type: 'SET_SELECTED_PLACEHOLDER', payload: match[1] });
           dispatch({ type: 'SET_PANEL', payload: 'filling' });
           break;
         }
       }
     });
+    applyDecorations();
+  }, [applyDecorations, dispatch]);
 
-    // Apply initial decorations
-    applyDecorations(editor);
-  }, [dispatch, applyDecorations]);
-
-  // Re-apply decorations when fillings change
   useEffect(() => {
     if (editorRef.current) {
-      applyDecorations(editorRef.current);
+      applyDecorations();
     }
-  }, [state.template.fillings, applyDecorations]);
+  }, [applyDecorations]);
 
   return (
     <div style={{ height: '100%', padding: '0 120px' }}>

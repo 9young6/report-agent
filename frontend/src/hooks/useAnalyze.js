@@ -29,5 +29,19 @@ export function useAnalyze() {
     }
   }, [dispatch, addToast]);
 
-  return { analyze, analyzing };
+  const analyzeSuggestions = useCallback(async (template, config = {}) => {
+    setAnalyzing(true);
+    try {
+      const result = await api.analyzeSuggestions(template, config);
+      dispatch({ type: 'SET_AI_SUGGESTIONS', payload: result.suggestions || [] });
+      return result.suggestions || [];
+    } catch (err) {
+      addToast('AI 建议加载失败: ' + (err.message || '未知错误'), 'error');
+      return [];
+    } finally {
+      setAnalyzing(false);
+    }
+  }, [dispatch, addToast]);
+
+  return { analyze, analyzeSuggestions, analyzing };
 }

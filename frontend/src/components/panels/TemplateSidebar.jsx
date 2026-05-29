@@ -1,11 +1,9 @@
 import { useState } from 'react';
 import { X, Plus, Search, Trash2 } from 'lucide-react';
 import { useWorkbench } from '../../hooks/useWorkbench';
-import { useTemplates } from '../../hooks/useTemplates';
 
-export default function TemplateSidebar() {
+export default function TemplateSidebar({ templates = [], onLoadTemplate, onNewTemplate, onDeleteTemplate }) {
   const { dispatch } = useWorkbench();
-  const { templates, loadTemplate, deleteTemplate, newTemplate } = useTemplates();
   const [search, setSearch] = useState('');
 
   const filtered = templates.filter(t =>
@@ -41,7 +39,7 @@ export default function TemplateSidebar() {
       </div>
       <div className="px-2 pb-2">
         <button
-          onClick={() => { newTemplate(); dispatch({ type: 'TOGGLE_SIDEBAR' }); }}
+          onClick={() => { onNewTemplate?.(); dispatch({ type: 'TOGGLE_SIDEBAR' }); }}
           className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:opacity-80"
           style={{ color: 'var(--accent)' }}
         >
@@ -54,7 +52,7 @@ export default function TemplateSidebar() {
             key={t.id}
             className="group flex items-center justify-between px-3 py-2 rounded-md hover:opacity-80 mb-0.5 cursor-pointer"
             style={{ background: 'transparent' }}
-            onClick={() => { loadTemplate(t.id); dispatch({ type: 'TOGGLE_SIDEBAR' }); }}
+            onClick={() => { onLoadTemplate?.(t.id); dispatch({ type: 'TOGGLE_SIDEBAR' }); }}
           >
             <div className="min-w-0">
               <div className="text-sm font-medium truncate" style={{ color: 'var(--text)' }}>{t.name}</div>
@@ -63,7 +61,7 @@ export default function TemplateSidebar() {
               </div>
             </div>
             <button
-              onClick={(e) => { e.stopPropagation(); deleteTemplate(t.id); }}
+              onClick={(e) => { e.stopPropagation(); onDeleteTemplate?.(t.id); }}
               className="opacity-0 group-hover:opacity-100 p-1 rounded hover:opacity-80"
               style={{ color: 'var(--text-muted)' }}
             >

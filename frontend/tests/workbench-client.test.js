@@ -32,6 +32,10 @@ function createFakeHttp() {
       calls.push({ method: 'post', path, payload });
       return { data: payload ?? {} };
     },
+    async patch(path, payload) {
+      calls.push({ method: 'patch', path, payload });
+      return { data: payload ?? {} };
+    },
     async put(path, payload) {
       calls.push({ method: 'put', path, payload });
       return { data: payload ?? {} };
@@ -130,5 +134,46 @@ test('run creation posts to /runs and analyze uses /templates/analyze', async ()
     { method: 'get', path: '/runs' },
     { method: 'get', path: '/runs/5' },
     { method: 'post', path: '/templates/analyze', payload: analyzePayload },
+  ]);
+});
+
+test('sync, validate, and suggestion endpoints use the workbench API surface', async () => {
+  assert.equal(typeof createWorkbenchClient, 'function');
+
+  const http = createFakeHttp();
+  const client = createWorkbenchClient(http);
+  const syncPayload = {
+    draft: {
+      name: 'Draft',
+      markdown_source: '# Draft',
+      fillings: {},
+      example_params: {},
+      note: null,
+    },
+    settings: { mock_mode: true },
+  };
+  const validatePayload = {
+    mode: 'generate',
+    template: {
+      name: 'Draft',
+      markdown_source: '# Draft',
+      fillings: {},
+      example_params: {},
+      note: null,
+    },
+  };
+  const suggestionPayload = {
+    template: '# Draft',
+    config: { mock_mode: true },
+  };
+
+  await client.syncWorkbench(syncPayload);
+  await client.validateWorkbench(validatePayload);
+  await client.analyzeSuggestions(suggestionPayload.template, suggestionPayload.config);
+
+  assert.deepEqual(http.calls, [
+    { method: 'patch', path: '/api/workbench/sync', payload: syncPayload },
+    { method: 'post', path: '/api/validate', payload: validatePayload },
+    { method: 'post', path: '/api/analyze/suggestions', payload: suggestionPayload },
   ]);
 });

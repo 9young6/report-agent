@@ -31,7 +31,7 @@ export default function ImportDialog() {
     >
       <div className="rounded-lg shadow-xl w-[480px]" style={{ background: 'var(--surface)' }}>
         <div className="flex items-center justify-between p-4" style={{ borderBottom: '1px solid var(--border)' }}>
-          <h3 className="text-sm font-medium" style={{ color: 'var(--text)' }}>导入文件</h3>
+          <h3 className="text-sm font-medium" style={{ color: 'var(--text)' }}>导入文稿</h3>
           <button onClick={() => dispatch({ type: 'TOGGLE_IMPORT_DIALOG' })} style={{ color: 'var(--text-muted)' }}>
             <X size={16} />
           </button>

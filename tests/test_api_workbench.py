@@ -390,6 +390,119 @@ async def test_template_alias_endpoints_compile_and_analyze(client):
 
 
 @pytest.mark.asyncio
+async def test_workbench_sync_persists_draft_and_returns_canonical_state(client):
+    payload = {
+        "draft": {
+            "name": "Workbench Draft",
+            "markdown_source": "# Report\n\n{% summary %}\n",
+            "fillings": {
+                "summary": {"type": "llm", "prompt": "Summarize the report."},
+            },
+            "example_params": {"company": "Acme"},
+            "note": "draft note",
+        },
+        "settings": {
+            "mock_mode": True,
+            "output": {"output_dir": "reports/generated"},
+        },
+    }
+
+    response = await client.patch("/api/workbench/sync", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["draft"]["name"] == "Workbench Draft"
+    assert data["draft"]["fillings"]["summary"]["type"] == "llm"
+    assert data["draft"]["dirty"] is False
+    assert data["validation"] is None
+
+    saved_templates = await client.get("/templates")
+    assert saved_templates.status_code == 200
+    assert any(item["name"] == "Workbench Draft" for item in saved_templates.json()["templates"])
+
+
+@pytest.mark.asyncio
+async def test_validate_endpoint_reports_compile_and_generation_preconditions(client):
+    response = await client.post(
+        "/api/validate",
+        json={
+            "mode": "generate",
+            "template": {
+                "name": "Broken Draft",
+                "markdown_source": "# Report\n\n{% summary %}\n",
+                "fillings": {
+                    "summary": {"type": None},
+                },
+                "example_params": {},
+                "note": None,
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["ok"] is False
+    assert any(check["code"] == "missing-filler-type" for check in data["checks"])
+    assert any(check["code"] == "missing-output-dir" for check in data["checks"])
+    assert data["summary"]["output_dir_required"] is True
+
+
+@pytest.mark.asyncio
+async def test_validate_endpoint_exposes_compile_diagnostic_locations(client):
+    response = await client.post(
+        "/api/validate",
+        json={
+            "mode": "dry_run",
+            "template": {
+                "name": "Compile Draft",
+                "markdown_source": "# Report\n\n{% summary type=\"llm\" prompt=\"inline\" extra=\"unused\" %}\n",
+                "fillings": {},
+                "example_params": {},
+                "note": None,
+            },
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert any(check["scope"] == "compile" for check in data["checks"])
+    assert data["bindings"]["summary"]["placeholder"] is not None
+
+
+@pytest.mark.asyncio
+async def test_analyze_suggestions_endpoint_returns_excerpt_and_positions(client):
+    response = await client.post(
+        "/api/analyze/suggestions",
+        json={
+            "template": (
+                "# Report\n\n"
+                "This is a long paragraph that should become a suggestion because it is descriptive, "
+                "lengthy, and not structured as a placeholder already.\n"
+            ),
+            "config": {"mock_mode": True},
+        },
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert len(data["suggestions"]) == 1
+    suggestion = data["suggestions"][0]
+    assert suggestion["excerpt"]
+    assert suggestion["location"]["line"] >= 1
+
+
+@pytest.mark.asyncio
+async def test_analyze_suggestions_endpoint_returns_empty_list_when_no_candidates(client):
+    response = await client.post(
+        "/api/analyze/suggestions",
+        json={"template": "# Report\n\nShort text.\n", "config": {"mock_mode": True}},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"suggestions": []}
+
+
+@pytest.mark.asyncio
 async def test_import_template_strips_utf8_bom(client):
     markdown = "# 标题\n\n这里是正文。".encode("utf-8-sig")
 

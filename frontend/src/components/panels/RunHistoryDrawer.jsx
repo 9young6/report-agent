@@ -42,7 +42,7 @@ export default function RunHistoryDrawer() {
         </button>
       </div>
       <div className="p-2">
-        {(runs.list || []).map(run => (
+        {(runs.list || []).map((run) => (
           <div
             key={run.id}
             className="group px-3 py-2.5 rounded-md mb-0.5 cursor-pointer hover:opacity-80"

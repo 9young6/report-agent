@@ -14,6 +14,7 @@ export const api = {
   createTemplate: (payload) => http.post('/templates', payload).then(r => r.data),
   updateTemplate: (id, payload) => http.put(`/templates/${id}`, payload).then(r => r.data),
   deleteTemplate: (id) => http.delete(`/templates/${id}`).then(r => r.data),
+  syncWorkbench: (payload) => http.patch('/api/workbench/sync', payload).then(r => r.data),
 
   // Tools
   analyze: (template, config) => http.post('/api/analyze', { template, config }).then(r => r.data),
@@ -26,6 +27,8 @@ export const api = {
     }).then(r => r.data);
   },
   compile: (template, config) => http.post('/api/compile', { template, config }).then(r => r.data),
+  validate: (payload) => http.post('/api/validate', payload).then(r => r.data),
+  analyzeSuggestions: (template, config) => http.post('/api/analyze/suggestions', { template, config }).then(r => r.data),
 
   // Settings
   getSettings: () => http.get('/api/settings').then(r => r.data),

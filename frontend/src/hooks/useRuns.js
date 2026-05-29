@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { api } from '../api/client';
 import { useWorkbench } from './useWorkbench';
+import { buildRunRequest } from '../workbench/workflow';
 
 export function useRuns() {
   const { state, dispatch, addToast } = useWorkbench();
@@ -15,7 +16,7 @@ export function useRuns() {
     }
   }, [dispatch]);
 
-  const executeRun = useCallback(async (mode = 'dry_run') => {
+  const executeRun = useCallback(async (mode = 'dry_run', overrides = {}) => {
     const { template } = state;
     if (!template.content.trim()) {
       addToast('请先编写模板内容', 'error');
@@ -23,15 +24,21 @@ export function useRuns() {
     }
     setRunning(true);
     try {
-      // Don't send mock_mode — the backend reads it from settings store
-      const result = await api.createRun({
+      const payload = buildRunRequest({
         mode,
-        template: {
+        draft: {
+          templateId: template.id,
           name: template.name || 'Untitled',
-          markdown_source: template.content,
+          markdownSource: template.content,
           fillings: template.fillings,
+          exampleParams: template.exampleParams || {},
+          note: template.note || '',
         },
+        inputParamsText: JSON.stringify(overrides.inputParams || {}),
+        selectedProfilesByType: overrides.selectedProfilesByType || {},
+        runConfig: overrides.runConfig,
       });
+      const result = await api.createRun(payload);
       dispatch({ type: 'SET_CURRENT_RUN', payload: result });
       await refreshRuns();
       if (result.status === 'succeeded') {

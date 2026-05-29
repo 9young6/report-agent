@@ -1,11 +1,10 @@
-import { useCallback, useState, useEffect } from 'react';
+import { useCallback } from 'react';
 import { api } from '../api/client';
 import { useWorkbench } from './useWorkbench';
+import { applySyncedDraft } from '../workbench/workflow';
 
-export function useTemplates() {
+export function useTemplates(setTemplates = () => {}) {
   const { state, dispatch, addToast } = useWorkbench();
-  const [templates, setTemplates] = useState([]);
-  const [loading, setLoading] = useState(false);
 
   const refreshTemplates = useCallback(async () => {
     try {
@@ -14,59 +13,58 @@ export function useTemplates() {
     } catch (err) {
       console.error('Failed to load templates:', err);
     }
-  }, []);
-
-  // eslint-disable-next-line react-hooks/set-state-in-effect
-  useEffect(() => { refreshTemplates(); }, [refreshTemplates]);
+  }, [setTemplates]);
 
   const loadTemplate = useCallback(async (id) => {
-    setLoading(true);
     try {
       const record = await api.getTemplate(id);
       dispatch({
         type: 'SET_TEMPLATE',
-        payload: {
-          content: record.markdown_source,
-          name: record.name,
-          fillings: record.fillings || {},
+        payload: applySyncedDraft(state.template, {
           id: record.id,
-        },
+          name: record.name,
+          markdown_source: record.markdown_source,
+          fillings: record.fillings || {},
+          example_params: record.example_params || {},
+          note: record.note,
+        }),
       });
       dispatch({ type: 'SET_TEMPLATE_CLEAN' });
     } catch (err) {
       addToast('加载模板失败: ' + (err.message || '未知错误'), 'error');
-    } finally {
-      setLoading(false);
     }
-  }, [dispatch, addToast]);
+  }, [dispatch, state.template, addToast]);
 
   const saveTemplate = useCallback(async () => {
     const { template } = state;
     if (!template.content.trim()) {
       addToast('模板内容不能为空', 'error');
-      return;
+      return null;
     }
-    setLoading(true);
     try {
       const payload = {
         name: template.name || 'Untitled',
         markdown_source: template.content,
         fillings: template.fillings,
+        example_params: template.exampleParams || {},
+        note: template.note || null,
       };
-      if (template.id) {
-        await api.updateTemplate(template.id, payload);
+      let saved;
+      const templateId = template.templateId ?? template.id ?? null;
+      if (templateId) {
+        saved = await api.updateTemplate(templateId, payload);
         addToast('模板已更新');
       } else {
-        const created = await api.createTemplate(payload);
-        dispatch({ type: 'SET_TEMPLATE', payload: { id: created.id } });
+        saved = await api.createTemplate(payload);
+        dispatch({ type: 'SET_TEMPLATE', payload: { templateId: saved.id, id: saved.id } });
         addToast('模板已保存');
       }
       dispatch({ type: 'SET_TEMPLATE_CLEAN' });
       await refreshTemplates();
+      return saved;
     } catch (err) {
       addToast('保存失败: ' + (err.message || '未知错误'), 'error');
-    } finally {
-      setLoading(false);
+      return null;
     }
   }, [state, dispatch, addToast, refreshTemplates]);
 
@@ -83,9 +81,18 @@ export function useTemplates() {
   const newTemplate = useCallback(() => {
     dispatch({
       type: 'SET_TEMPLATE',
-      payload: { content: '', name: 'Untitled', fillings: {}, id: null },
+      payload: {
+        content: '',
+        name: 'Untitled',
+        fillings: {},
+        exampleParams: {},
+        note: '',
+        id: null,
+        templateId: null,
+      },
     });
+    dispatch({ type: 'SET_TEMPLATE_CLEAN' });
   }, [dispatch]);
 
-  return { templates, loading, loadTemplate, saveTemplate, deleteTemplate, newTemplate, refreshTemplates };
+  return { loadTemplate, saveTemplate, deleteTemplate, newTemplate, refreshTemplates };
 }

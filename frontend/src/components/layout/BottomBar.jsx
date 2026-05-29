@@ -3,7 +3,7 @@ import { useWorkbench } from '../../hooks/useWorkbench';
 import { useRuns } from '../../hooks/useRuns';
 import { api } from '../../api/client';
 
-export default function BottomBar() {
+export default function BottomBar({ previewLabel, onValidate, validating = false }) {
   const { state, dispatch } = useWorkbench();
   const { running, executeRun } = useRuns();
   const currentRun = state.runs.current;
@@ -24,10 +24,22 @@ export default function BottomBar() {
           试运行
         </button>
         <button
-          onClick={() => executeRun('generate')}
-          disabled={running}
+          onClick={() => onValidate?.()}
+          disabled={running || validating}
           className="flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium"
-          style={{ background: 'var(--accent)', color: '#fff', opacity: running ? 0.5 : 1 }}
+          style={{ border: '1px solid var(--border)', color: 'var(--text-secondary)', opacity: running || validating ? 0.5 : 1 }}
+        >
+          {validating ? <Loader size={12} className="animate-spin" /> : <Eye size={12} />}
+          校验
+        </button>
+        <button
+          onClick={async () => {
+            await onValidate?.();
+            await executeRun('generate');
+          }}
+          disabled={running || validating}
+          className="flex items-center gap-1.5 px-3 py-1 rounded text-xs font-medium"
+          style={{ background: 'var(--accent)', color: '#fff', opacity: running || validating ? 0.5 : 1 }}
         >
           {running ? <Loader size={12} className="animate-spin" /> : <Download size={12} />}
           生成 DOCX
@@ -41,6 +53,7 @@ export default function BottomBar() {
         </button>
       </div>
       <div className="flex items-center gap-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+        <span>{previewLabel}</span>
         {running && <span className="flex items-center gap-1"><Loader size={12} className="animate-spin" /> 运行中...</span>}
         {!running && currentRun?.status === 'succeeded' && currentRun?.output_relpath && (
           <a

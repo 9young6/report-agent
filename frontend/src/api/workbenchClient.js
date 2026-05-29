@@ -44,6 +44,18 @@ export function createWorkbenchClient(http = workbenchApi) {
       return (await http.post('/templates/analyze', withOptionalConfig(template, config))).data;
     },
 
+    async syncWorkbench(payload) {
+      return (await http.patch('/api/workbench/sync', payload)).data;
+    },
+
+    async validateWorkbench(payload) {
+      return (await http.post('/api/validate', payload)).data;
+    },
+
+    async analyzeSuggestions(template, config = {}) {
+      return (await http.post('/api/analyze/suggestions', { template, config })).data;
+    },
+
     async importTemplate(file, autoAnalyze = true, config = {}) {
       const formData = new FormData();
       formData.append('file', file);
